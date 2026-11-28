@@ -11066,6 +11066,9 @@ function processCurrentPage() {
 
   if (type == 'QuoteTweets' || type == 'TweetEngagement') {
     tweakTweetEngagementPage()
+    if (type == 'QuoteTweets' && mutedWords) observePageTimeline({onItemsChanged($items) {
+      for (let $item of $items) $item.classList.toggle('HiddenTweet', shouldMuteTweet($item))
+    }})
   } else if (type == 'Explore') {
     tweakExplorePage()
   } else if (type == 'HomeTimeline') {
@@ -13266,6 +13269,7 @@ function createIndividualTweetTimelineProcessor(tweetPath = currentPagePath) {
       let hidden = unavailable && reply
       hidden ||= settings.hidePremiumUpsells && type == 'PREMIUM_UPSELL'
       hidden ||= settings.hideAiTweets && reply && isAi && !own
+      hidden ||= mutedWords && shouldMuteTweet($item)
       // Exempt ancestors/focus and groups whose initial reply is by OP/self
       if (reply && author && !isOp && !isUser && ['TWEET', 'QUOTE_TWEET'].includes(type)) {
         if (user?.verifiedType == 'Business') type = 'BUSINESS_REPLY'
@@ -13384,6 +13388,15 @@ function hasAiDisclosure($tweet) {
   return Array.from(icons).some($icon => $icon.closest('article') == $body)
 }
 
+/** @param {Element} $tweet */
+function shouldMuteTweet($tweet) {
+  // Include quoted text, but exclude the reply composer inside focused Tweets
+  for (let $text of $tweet.querySelectorAll('article div[dir="auto"][class~="whitespace-pre-wrap"]:not(form *)')) {
+    if (hasMutedWord($text.textContent)) return true
+  }
+  return false
+}
+
 /**
  * Filter ordinary feed items.
  * @param {Element[]} $items
@@ -13407,6 +13420,7 @@ function processTimelineItems($items, timelineId) {
     if (type == 'WHO_TO_FOLLOW') hidden = settings.hideSuggestedContentTimeline
     if (type == 'INLINE_PROMPT') hidden = settings.hideInlinePrompts
     if (type == 'PREMIUM_UPSELL') hidden = settings.hidePremiumUpsells
+    hidden ||= mutedWords && shouldMuteTweet($item)
     $item.classList.toggle('HiddenAd', ad)
     $item.classList.toggle('HiddenTweet', hidden)
   }
@@ -14119,6 +14133,7 @@ function observeInitialFocusedTweet($container, {tweetPath, isCurrent}) {
       return
     }
     if ($focused?.isConnected && $container.contains($focused) && !$focused.closest('li[data-index]')) {
+      $focused.classList.toggle('HiddenTweet', Boolean(mutedWords && shouldMuteTweet($focused)))
       return
     }
     disconnect()
@@ -14130,12 +14145,14 @@ function observeInitialFocusedTweet($container, {tweetPath, isCurrent}) {
       if (!path || !$card) return
       $focused = $card
       $focused.setAttribute('data-cpft-focused-tweet', '')
+      $focused.classList.toggle('HiddenTweet', Boolean(mutedWords && shouldMuteTweet($focused)))
       // Temporary loading-card observation ends when the timeline takes over
       observer.observe($container, {childList: true, subtree: true})
       let cleanupFocused = tweakFocusedTweet($focused, path, createConversationStateReader())
       let mediaGrid = settings.tweetMediaGrid ? createTweetMediaGrid($focused, path, {isCurrent}) : null
       mediaGrid?.update([$focused], new Set([$focused]))
       cleanup = () => {
+        $card.classList.remove('HiddenTweet')
         mediaGrid?.disconnect()
         cleanupFocused()
       }
