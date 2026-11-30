@@ -11439,7 +11439,7 @@ function configureFastBlock() {
     let action = normalized(text.replace(username, ''))
     if (!action) return
     let token = attempt = {}
-    getElement('[data-base-ui-portal] > [role="dialog"][data-slot="xds-modal-surface"] [data-slot="xds-modal-footer-actions"] > button[data-slot="xds-button"].bg-btn-destructive', {
+    getElement('[data-base-ui-portal] [role="dialog"][data-slot="xds-modal-surface"] [data-slot="xds-modal-footer-actions"] > button[data-slot="xds-button"].bg-btn-destructive', {
       name: 'block confirmation', observers: pageObservers,
     }).then($button => {
       if (!$button || attempt != token || !enabled || !settings.fastBlock || !$button.isConnected) return
@@ -11602,9 +11602,11 @@ const dismissPremiumSignupModal = (() => {
   let dismissed = new WeakSet()
   return function dismissPremiumSignupModal() {
     if (!enabled || !settings.hidePremiumUpsells || !/^\/i\/premium_sign_up\/?$/.test(location.pathname)) return
-    let $surface = document.querySelector('[data-base-ui-portal] > [role="dialog"][data-slot="xds-modal-surface"].x-commerce-modal[data-open]')
+    let $surface = document.querySelector('[data-base-ui-portal] [role="dialog"][data-slot="xds-modal-surface"].x-commerce-modal[data-open]')
     if (!$surface || dismissed.has($surface)) return
-    let $backdrop = /** @type {HTMLElement} */ ($surface.parentElement.querySelector(':scope > [data-slot="xds-modal-backdrop"][data-open]'))
+    let $portal = $surface.closest('[data-base-ui-portal]')
+    let $backdrop = /** @type {HTMLElement} */ (Array.from($portal.querySelectorAll('[data-slot="xds-modal-backdrop"][data-open]'))
+      .find($node => $node.closest('[data-base-ui-portal]') == $portal))
     if (!$backdrop) return
     dismissed.add($surface)
     log('hidePremiumUpsells: automatically closing Premium signup modal')
