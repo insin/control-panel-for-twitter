@@ -10640,10 +10640,11 @@ const BRANDING_TRANSLATIONS = {
   '{name} on X: "{text}"': 'TWEET_TITLE',
   '{name} reposted': 'USER_RETWEETED',
 }
+const CAROUSEL_SELECTOR = ':is([class~="group/carousel"], [class~="group/slides"])'
 const COMPOSER_SELECTOR = '[data-media-upload-dropzone] form'
 const COMPOSER_MODAL_SELECTOR = `[data-slot="xds-modal-surface"]:has(${COMPOSER_SELECTOR})`
 const COMPOSER_SUBMIT_BUTTON_SELECTOR = `${COMPOSER_SELECTOR} button.bg-btn-primary`
-const COMPOSER_TOOLBAR_SELECTOR = `${COMPOSER_SELECTOR} div:has(> [data-truncated-list], > [class~="group/carousel"])`
+const COMPOSER_TOOLBAR_SELECTOR = `${COMPOSER_SELECTOR} div:has(> [data-truncated-list], > ${CAROUSEL_SELECTOR})`
 const COMPOSE_BUTTON_SELECTOR = ':is(#sidebar-compose-post, button[data-compose-fab="true"])'
 const COMPOSE_ICON_SELECTOR = `${COMPOSE_BUTTON_SELECTOR} svg:is([data-icon="icon-edit-plus"], [data-icon="icon-new-chat"])`
 const DESKTOP_NAV_CONTAINER_SELECTOR = 'body > div > div.hidden[class~="sm:block"]'
@@ -12652,7 +12653,7 @@ const configureCss = (() => {
       hideCssSelectors.push('section:has(> [data-fleetline-rows])')
     }
     if (mobile && settings.hideLiveBroadcastBar) {
-      hideCssSelectors.push('header[data-page-header] [class~="group/carousel"]:has(a:is([href^="/i/broadcasts/"], [href^="/i/spaces/"]))')
+      hideCssSelectors.push(`header[data-page-header] ${CAROUSEL_SELECTOR}:has(a:is([href^="/i/broadcasts/"], [href^="/i/spaces/"]))`)
     }
     if (settings.hideSeeNewTweets) {
       hideCssSelectors.push('main [role="status"]:has(button[aria-keyshortcuts="."])')
@@ -12981,7 +12982,7 @@ const configureCss = (() => {
  * @param {{isCurrent?: () => boolean}} options
  */
 function createTweetMediaGrid($container, timelineId, {isCurrent = syncPageUrl} = {}) {
-  let selector = '[class~="group/carousel"]'
+  let selector = CAROUSEL_SELECTOR
   let records = new Map()
   let rows = new Map()
   let expanded = new Set()
@@ -13286,7 +13287,7 @@ function createIndividualTweetTimelineProcessor(tweetPath = currentPagePath) {
           if (cached.badgeType === undefined) {
             cached.badgeType = null
             let $article = $tweet?.querySelector(':scope > article')
-            let $header = $article?.querySelector('[class~="@container/post-actions"]')
+            let $header = $article?.querySelector(':is([class~="@container/post"], [class~="@container/post-actions"])')
             for (let $badge of $header?.querySelectorAll('use[href^="#icon-verified-"]') || []) {
               // Match the reply author's badge in its own article
               if ($badge.closest('article') != $article) continue
