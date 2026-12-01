@@ -257,6 +257,9 @@
   "hideNotificationLikes": {
     "message": "通知内の「いいね！」を非表示"
   },
+  "hideNotificationRecommendations": {
+    "message": "通知内のおすすめツイートを非表示"
+  },
   "hideNotificationRetweets": {
     "message": "通知内のリツイートを非表示"
   },

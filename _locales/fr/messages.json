@@ -257,6 +257,9 @@
   "hideNotificationLikes": {
     "message": "Masquer les J'aime dans les notifications"
   },
+  "hideNotificationRecommendations": {
+    "message": "Masquer les Tweets recommandés dans les notifications"
+  },
   "hideNotificationRetweets": {
     "message": "Masquer les Retweets dans les notifications"
   },

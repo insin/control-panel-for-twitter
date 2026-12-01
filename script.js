@@ -58,6 +58,7 @@ const DEFAULT_SETTINGS = {
   hideMoney: true,
   hideMoreFromThisAuthor: true,
   hideNotificationLikes: false,
+  hideNotificationRecommendations: false,
   hideNotificationRetweets: false,
   hideNotifications: 'ignore',
   hidePaidPartnerships: true,
@@ -8681,6 +8682,10 @@ function onTimelineChange($timeline, page, seen, options = {}) {
         else if ($iconPath.startsWith('M17.863 13.44c1.477 1.58 2.366')) {
           notificationType = 'FOLLOW'
         }
+        else if ($iconPath.startsWith('M22.99 11.295l-6.986-2.13')) {
+          notificationType = 'RECOMMENDATION'
+          hideItem = settings.hideNotificationRecommendations
+        }
         else if ($iconPath.startsWith('M4.75 3.79l4.603 4.3-1.706 1.8')) {
           notificationType = 'RETWEET'
           hideItem = settings.hideNotificationRetweets
@@ -13335,6 +13340,7 @@ function getTimelineItemType($item, conversation = currentPageType == 'Tweet') {
     if (icon == 'icon-person-fill') return 'NOTIFICATION_FOLLOW'
     if (icon == 'icon-repost-fill') return 'NOTIFICATION_RETWEET'
     if (icon == 'icon-heart-fill') return 'NOTIFICATION_LIKE'
+    if (icon == 'icon-sparkles') return 'NOTIFICATION_RECOMMENDATION'
   }
   if ($item.children.length > 1 &&
       Array.from($item.children).every($tweet => ['TWEET', 'QUOTE_TWEET'].includes(getTweetType($tweet)))) {
@@ -13418,6 +13424,7 @@ function processTimelineItems($items, timelineId) {
     hidden ||= processUnavailableTweetContent($item)
     hidden ||= settings.hideAiTweets && isAi && !own
     if (type == 'NOTIFICATION_LIKE') hidden = settings.hideNotificationLikes
+    if (type == 'NOTIFICATION_RECOMMENDATION') hidden = settings.hideNotificationRecommendations
     if (type == 'NOTIFICATION_RETWEET') hidden = settings.hideNotificationRetweets
     if (type == 'WHO_TO_FOLLOW') hidden = settings.hideSuggestedContentTimeline
     if (type == 'INLINE_PROMPT') hidden = settings.hideInlinePrompts

@@ -70,6 +70,7 @@ export const currentSettingsSchema = {
   hideMoney: boolean(),
   hideMoreFromThisAuthor: boolean(),
   hideNotificationLikes: boolean(),
+  hideNotificationRecommendations: boolean(),
   hideNotificationRetweets: boolean(),
   hideNotifications: oneOf(['ignore', 'badges', 'hide']),
   hidePaidPartnerships: boolean(),

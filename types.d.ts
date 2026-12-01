@@ -119,6 +119,7 @@ export type UserSettings = {
   hideMoney: boolean
   hideMoreFromThisAuthor: boolean
   hideNotificationLikes: boolean
+  hideNotificationRecommendations: boolean
   hideNotificationRetweets: boolean
   hideNotifications: 'ignore' | 'badges' | 'hide'
   hidePaidPartnerships: boolean
@@ -332,7 +333,7 @@ export type TimelineItemType =
   | 'WHO_TO_FOLLOW'
   | `NOTIFICATION_${NotificationType}`
 
-export type NotificationType = 'AD' | 'FOLLOW' | 'LIKE' | 'RETWEET'
+export type NotificationType = 'AD' | 'FOLLOW' | 'LIKE' | 'RETWEET' | 'RECOMMENDATION'
 
 export type TimelineOptions = {
   checkSocialContext?: boolean

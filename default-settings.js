@@ -54,6 +54,7 @@ export const DEFAULT_SETTINGS = {
   hideMoney: true,
   hideMoreFromThisAuthor: true,
   hideNotificationLikes: false,
+  hideNotificationRecommendations: false,
   hideNotificationRetweets: false,
   hideNotifications: 'ignore',
   hidePaidPartnerships: true,

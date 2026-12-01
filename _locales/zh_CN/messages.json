@@ -257,6 +257,9 @@
   "hideNotificationLikes": {
     "message": "在通知中隐藏喜欢"
   },
+  "hideNotificationRecommendations": {
+    "message": "在通知中隐藏推荐推文"
+  },
   "hideNotificationRetweets": {
     "message": "在通知中隐藏转推"
   },

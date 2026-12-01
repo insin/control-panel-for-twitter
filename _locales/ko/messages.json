@@ -257,6 +257,9 @@
   "hideNotificationLikes": {
     "message": "알림에서 좋아요 숨기기"
   },
+  "hideNotificationRecommendations": {
+    "message": "알림에서 추천 트윗 숨기기"
+  },
   "hideNotificationRetweets": {
     "message": "알림에서 리트윗 숨기기"
   },
