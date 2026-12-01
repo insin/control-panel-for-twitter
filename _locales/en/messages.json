@@ -261,7 +261,7 @@
     "message": "Hide Likes in Notifications"
   },
   "hideNotificationRecommendations": {
-    "message": "Hide recommended Tweets in Notifications"
+    "message": "Hide Recommendations in Notifications"
   },
   "hideNotificationRetweets": {
     "message": "Hide Retweets in Notifications"
