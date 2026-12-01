@@ -3795,7 +3795,7 @@ function formatBrandedTitle(title) {
 }
 
 /**
- * @param {string} selector
+ * @param {string | (() => Element | null)} selector
  * @param {{
  *   context?: HTMLElement
  *   mutationObserverOptions?: MutationObserverInit
@@ -3840,13 +3840,13 @@ function getElement(selector, {
 
     if (stopIf?.() === true) return stop(null, 'stopIf condition met (initial query)')
 
-    let $element = context.querySelector(selector)
+    let $element = typeof selector == 'function' ? selector() : context.querySelector(selector)
     if ($element) return stop($element, 'initial query')
 
     observer = observeElement(context, () => {
       if (stopIf?.() === true) return stop(null, 'stopIf condition met (observer)')
       queryCount++
-      let $element = context.querySelector(selector)
+      let $element = typeof selector == 'function' ? selector() : context.querySelector(selector)
       if ($element) return stop($element)
     }, {
       name: `getElement: ${name || selector}`,
@@ -11092,8 +11092,8 @@ function processCurrentPage() {
         containerSelector: 'header[data-page-header] + *',
         // Search retains the hidden bookmarks timeline while mounting results separately
         timelineSelector: () => new URLSearchParams(getPageLocation().search).get('search') == 'true'
-          ? '[id^="urt:bookmark-search:"]'
-          : '[id^="urt:"]:not([id^="urt:bookmark-search:"])',
+          ? ':is([id^="urt:bookmark-search:"], [data-cpft-timeline^="urt:bookmark-search:"])'
+          : ':is([id^="urt:"], [data-cpft-timeline^="urt:"]):not(:is([id^="urt:bookmark-search:"], [data-cpft-timeline^="urt:bookmark-search:"]))',
       })
     } else if (PERSISTENT_TAB_PAGES.has(type)) {
       observePageTimeline({containerSelector: 'header[data-page-header] + div'})
@@ -11977,7 +11977,7 @@ const observeOverlays = (() => {
     observeTimeline($viewer, {
       observers: mediaViewerObservers,
       isCurrent: () => Boolean($viewer?.isConnected),
-      timelineSelector: '[id^="urt:conversation:"]',
+      timelineSelector: ':is([id^="urt:conversation:"], [data-cpft-timeline^="urt:conversation:"])',
       onItemsChanged($items, id, changedItems) {
         if ($items.some($item => $item.matches(FOCUSED_TWEET_SELECTOR))) initialFocused.disconnect()
         let idMatch = /^urt:conversation:(\d+)(?::|$)/.exec(id)?.[1]
@@ -12249,19 +12249,17 @@ const configureCss = (() => {
       }
       .cpft-interaction-links a { color: inherit; text-decoration: none; }
       .cpft-interaction-links a:hover { text-decoration: underline; }
-      [id^="urt:"] > ul > li[data-index]:has(> :is(.HiddenAd, .HiddenTweet)):not(:has(> :not(.HiddenAd, .HiddenTweet))) {
+      :is([id^="urt:"], [data-cpft-timeline^="urt:"]) > ul > li[data-index]:has(> :is(.HiddenAd, .HiddenTweet)):not(:has(> :not(.HiddenAd, .HiddenTweet))) {
         height: 1px !important;
         min-height: 1px !important;
         overflow: hidden !important;
       }
-      [id^="urt:"] > ul > li[data-index] > :is(.HiddenAd, .HiddenTweet) {
+      :is([id^="urt:"], [data-cpft-timeline^="urt:"]) > ul > li[data-index] > :is(.HiddenAd, .HiddenTweet) {
         display: none !important;
       }
     `]
     /** @type {string[]} */
     let hideCssSelectors = [
-      // Promoted trends share a timeline row with ordinary trends
-      '[id^="urt:explore-sidebar:"] [data-navigation-stop]:has([data-icon="icon-promoted-square-fill"])',
       // Mobile account-menu app promotion
       '[role="dialog"]:has(nav a[href="/logout"]) > div:not(:has(nav)):has([data-icon="icon-logo-x"]):has(button [data-icon="icon-close-md"])',
     ]
@@ -12380,10 +12378,10 @@ const configureCss = (() => {
 
     if (debug) {
       cssRules.push(`
-        [id^="urt:"] > ul > li[data-index] > [data-item-type] {
+        :is([id^="urt:"], [data-cpft-timeline^="urt:"]) > ul > li[data-index] > [data-item-type] {
           position: relative;
         }
-        [id^="urt:"] > ul > li[data-index] > [data-item-type]::after {
+        :is([id^="urt:"], [data-cpft-timeline^="urt:"]) > ul > li[data-index] > [data-item-type]::after {
           position: absolute;
           top: 0;
           inset-inline-end: 50px;
@@ -12476,6 +12474,8 @@ const configureCss = (() => {
     let navItems = ':is(nav:has(> a[href="/home"]), [role="dialog"]:has(nav a[href="/logout"]) nav, [data-slot="xds-menu-content"]) a'
     let sidebarContents = 'main + aside > div > div'
     let sidebarSections = `${sidebarContents} > section`
+    // Promoted trends share a timeline row with ordinary trends
+    hideCssSelectors.push(`${sidebarSections} [data-navigation-stop]:has([data-icon="icon-promoted-square-fill"])`)
     if (settings.uninvertFollowButtons) {
       let themed = settings.revertXBranding && settings.themeFollowButtons
       let follow = getFollowButtonSelector(false)
@@ -12837,7 +12837,7 @@ const configureCss = (() => {
       hideCssSelectors.push('body.QuoteTweets main [data-slot="embedded-tweet-frame"]')
     }
     if (desktop && !settings.hideSidebarContent && settings.hideWhatsHappening) {
-      hideCssSelectors.push(`${sidebarSections}:has([id^="urt:explore-sidebar:"])`)
+      hideCssSelectors.push(`${sidebarSections}:has(a[href="/explore"])`)
     }
     if (settings.premiumBlueChecks == 'hide') {
       hideCssSelectors.push('svg:has(> use[href="#icon-verified-premium-color"])')
@@ -13185,8 +13185,8 @@ function createIndividualTweetTimelineProcessor(tweetPath = currentPagePath) {
   }
   return function processIndividualTweetTimelineItems($items, id, changedItems) {
     let processed = 0
-    let $nextTimeline = $items[0]?.closest('[id^="urt:conversation:"]')
-    let nextTimelineId = $nextTimeline?.id || ''
+    let $nextTimeline = $items[0]?.closest(':is([id^="urt:conversation:"], [data-cpft-timeline^="urt:conversation:"])')
+    let nextTimelineId = getTimelineId($nextTimeline)
     let matchesConversation = /^urt:conversation:(\d+)(?::|$)/.exec(nextTimelineId)?.[1] == focusedId
     if ($nextTimeline && ($nextTimeline != $timeline || nextTimelineId != timelineId)) {
       $timeline = $nextTimeline
@@ -13549,8 +13549,27 @@ async function observeProfileSubscriptions() {
  * @param {string | (() => string)} selector
  * @returns {HTMLDivElement | null}
  */
-function getTimelineElement($container, selector = '[id^="urt:"]') {
-  return $container.querySelector(typeof selector == 'function' ? selector() : selector)
+function getTimelineElement($container, selector = ':is([id^="urt:"], [data-cpft-timeline^="urt:"])') {
+  let query = typeof selector == 'function' ? selector() : selector
+  let $timeline = /** @type {HTMLDivElement | null} */ ($container.querySelector(query))
+  if ($timeline?.id?.startsWith('urt:')) return $timeline
+  // Native timelines no longer render their URT identity as a DOM id
+  for (let $root of $container.querySelectorAll('div[style*="overflow-anchor:"]:has(> ul)')) {
+    let key = Object.keys($root).find(key => key.startsWith('__reactFiber$'))
+    for (let fiber = $root[key], depth = 0; fiber && depth < 50; fiber = fiber.return, depth++) {
+      let id = fiber.memoizedProps?.timelineId
+      if (typeof id == 'string' && id.startsWith('urt:')) {
+        $root.setAttribute('data-cpft-timeline', id)
+        break
+      }
+    }
+  }
+  return $container.querySelector(query)
+}
+
+/** @param {Element | null} $timeline */
+function getTimelineId($timeline) {
+  return $timeline?.getAttribute('data-cpft-timeline') || $timeline?.id || ''
 }
 
 /**
@@ -13831,7 +13850,12 @@ function observeTimeline($container, {timelineSelector, onItemsChanged, onTimeli
   let active = true
   let refreshItems = () => {}
   let observer = Object.assign(observeElement($container, update, name), {
-    refreshItems() { if (active) refreshItems() },
+    refreshItems() {
+      if (active) {
+        update()
+        refreshItems()
+      }
+    },
   })
   let disconnect = observer.disconnect.bind(observer)
   observer.disconnect = () => {
@@ -13854,7 +13878,7 @@ function observeTimeline($container, {timelineSelector, onItemsChanged, onTimeli
     if (!active || !enabled || !isCurrent()) return
     disconnect()
     let $nextTimeline = getTimelineElement($container, timelineSelector)
-    let nextId = $nextTimeline?.id || ''
+    let nextId = getTimelineId($nextTimeline)
     if (!initialized || $nextTimeline != $timeline || nextId != timelineId) {
       initialized = true
       cleanupTimeline?.()
@@ -13874,14 +13898,13 @@ function observeTimeline($container, {timelineSelector, onItemsChanged, onTimeli
     onContentChanged?.($container)
     if (!active) return
     // Once discovered, follow the actual ancestry for replacement/removal.
-    for (let $parent = $nextTimeline?.parentElement; $parent && $parent != $container; $parent = $parent.parentElement) {
+    for (let $parent = /** @type {Element} */ ($nextTimeline); $parent && $parent != $container; $parent = $parent.parentElement) {
       observer.observe($parent, {childList: true})
     }
     observer.observe($container, {childList: true})
     if ($nextTimeline) disconnectObservers(timelineDiscoveryObservers, 'page')
     else if (!timelineDiscoveryObservers.size) {
-      let selector = typeof timelineSelector == 'function' ? timelineSelector() : timelineSelector || '[id^="urt:"]'
-      getElement(selector, {
+      getElement(() => getTimelineElement($container, timelineSelector), {
         context: /** @type {HTMLElement} */ ($container), name: 'timeline root', observers: timelineDiscoveryObservers,
       }).then($found => { if ($found && active && isCurrent()) update() })
     }
@@ -14175,7 +14198,7 @@ function tweakIndividualTweetPage() {
   let processItems = createIndividualTweetTimelineProcessor(tweetPath)
   let initialFocused = null
   observePageTimeline({
-    timelineSelector: '[id^="urt:conversation:"]',
+    timelineSelector: ':is([id^="urt:conversation:"], [data-cpft-timeline^="urt:conversation:"])',
     onItemsChanged($items, id, changedItems) {
       // Row processing precedes onContentChanged, even when React reuses the focused card
       if ($items.some($item => $item.matches(FOCUSED_TWEET_SELECTOR))) initialFocused?.disconnect()
