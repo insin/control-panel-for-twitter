@@ -33,7 +33,7 @@
   ],
   "web_accessible_resources": [
     {
-      "resources": ["shared/settings.js"],
+      "resources": ["shared/settings.js", "shared/diagnostics.js"],
       "matches": ["https://twitter.com/*", "https://x.com/*"]
     }
   ],

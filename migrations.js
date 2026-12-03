@@ -8,6 +8,8 @@ import { DEFAULT_SETTINGS } from './default-settings.js'
  */
 async function migrateUserSettingsToSettingsObject() {
   const extensionConfigKeys = new Set([
+    'optionsDiagnostics',
+    'backgroundDiagnostics',
     'accountEmail',
     'collapsedGroups',
     'debug',

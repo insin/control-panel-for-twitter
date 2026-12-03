@@ -39,7 +39,11 @@
   ],
   "web_accessible_resources": [
     {
-      "resources": ["shared/extensions-pro-bridge.js", "shared/settings.js"],
+      "resources": [
+        "shared/extensions-pro-bridge.js",
+        "shared/settings.js",
+        "shared/diagnostics.js"
+      ],
       "matches": ["https://pro.soitis.dev/*", "https://twitter.com/*", "https://x.com/*"]
     }
   ],

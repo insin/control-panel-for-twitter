@@ -113,6 +113,14 @@
 		FBF5C9AA3068C9FD001B1C15 /* toolbar-icon48.png in CopyFiles */ = {isa = PBXBuildFile; fileRef = FBF5C95F3068C7E0001B1C15 /* toolbar-icon48.png */; };
 		FBF5C9AB3068C9FD001B1C15 /* toolbar-icon72.png in CopyFiles */ = {isa = PBXBuildFile; fileRef = FBF5C9603068C7E0001B1C15 /* toolbar-icon72.png */; };
 		FE1AFC6D85A56D1A4E466EB5 /* options-base.css in Copy Shared Runtime */ = {isa = PBXBuildFile; fileRef = 7D8F13C653E60E8A361D9F6A /* options-base.css */; };
+		AA140AD5E35FFB5B80C66686 /* diagnostics.js in Copy Shared Runtime */ = {isa = PBXBuildFile; fileRef = C236549AD061FF5C3428065F /* diagnostics.js */; };
+		FAB92E7EB1D313688A57F895 /* diagnostics.js in Copy Shared Runtime */ = {isa = PBXBuildFile; fileRef = C236549AD061FF5C3428065F /* diagnostics.js */; };
+		7CA074761DF902CD0170EB9A /* diagnostics-page.js in Copy Shared Runtime */ = {isa = PBXBuildFile; fileRef = 4376ECA50F3C782E0E3F7304 /* diagnostics-page.js */; };
+		B015C089552D7468A59F34BC /* diagnostics-page.js in Copy Shared Runtime */ = {isa = PBXBuildFile; fileRef = 4376ECA50F3C782E0E3F7304 /* diagnostics-page.js */; };
+		E2F527218954789F13FE0E93 /* diagnostics.html in Copy Shared Runtime */ = {isa = PBXBuildFile; fileRef = C6F582391BD9E12247FD94E1 /* diagnostics.html */; };
+		5A97A143871BAB8A75B3156D /* diagnostics.html in Copy Shared Runtime */ = {isa = PBXBuildFile; fileRef = C6F582391BD9E12247FD94E1 /* diagnostics.html */; };
+		A65ED075FAF91AD101185132 /* json-export.js in Copy Shared Runtime */ = {isa = PBXBuildFile; fileRef = 1C6D36CE0D592439667D3C54 /* json-export.js */; };
+		EFA1C5544A9BE8D20AF1A004 /* json-export.js in Copy Shared Runtime */ = {isa = PBXBuildFile; fileRef = 1C6D36CE0D592439667D3C54 /* json-export.js */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -139,6 +147,10 @@
 			dstPath = shared;
 			dstSubfolderSpec = 7;
 			files = (
+				AA140AD5E35FFB5B80C66686 /* diagnostics.js in Copy Shared Runtime */,
+				7CA074761DF902CD0170EB9A /* diagnostics-page.js in Copy Shared Runtime */,
+				E2F527218954789F13FE0E93 /* diagnostics.html in Copy Shared Runtime */,
+				A65ED075FAF91AD101185132 /* json-export.js in Copy Shared Runtime */,
 				F5A51170A5F55A22EFCE02C4 /* settings-schema.js in Copy Shared Runtime */,
 				0490F5BBB8AD648A57E8844C /* settings-migrations.js in Copy Shared Runtime */,
 				17473A59D03356BFC5D8F97B /* background.js in Copy Shared Runtime */,
@@ -165,6 +177,10 @@
 			dstPath = shared;
 			dstSubfolderSpec = 7;
 			files = (
+				FAB92E7EB1D313688A57F895 /* diagnostics.js in Copy Shared Runtime */,
+				B015C089552D7468A59F34BC /* diagnostics-page.js in Copy Shared Runtime */,
+				5A97A143871BAB8A75B3156D /* diagnostics.html in Copy Shared Runtime */,
+				EFA1C5544A9BE8D20AF1A004 /* json-export.js in Copy Shared Runtime */,
 				1B8675221ABD9455D429D69B /* settings-schema.js in Copy Shared Runtime */,
 				FE9AB82D6180CC17F858AC2C /* settings-migrations.js in Copy Shared Runtime */,
 				947D0C356391A6F4FB1BFD69 /* background.js in Copy Shared Runtime */,
@@ -320,6 +336,10 @@
 		FBF5C95E3068C7E0001B1C15 /* toolbar-icon38.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "toolbar-icon38.png"; sourceTree = "<group>"; };
 		FBF5C95F3068C7E0001B1C15 /* toolbar-icon48.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "toolbar-icon48.png"; sourceTree = "<group>"; };
 		FBF5C9603068C7E0001B1C15 /* toolbar-icon72.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "toolbar-icon72.png"; sourceTree = "<group>"; };
+		C236549AD061FF5C3428065F /* diagnostics.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "diagnostics.js"; sourceTree = "<group>"; };
+		4376ECA50F3C782E0E3F7304 /* diagnostics-page.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "diagnostics-page.js"; sourceTree = "<group>"; };
+		C6F582391BD9E12247FD94E1 /* diagnostics.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = "diagnostics.html"; sourceTree = "<group>"; };
+		1C6D36CE0D592439667D3C54 /* json-export.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "json-export.js"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -357,6 +377,10 @@
 		2D3860459FCB51DEB5CF4E29 /* shared */ = {
 			isa = PBXGroup;
 			children = (
+				C236549AD061FF5C3428065F /* diagnostics.js */,
+				4376ECA50F3C782E0E3F7304 /* diagnostics-page.js */,
+				C6F582391BD9E12247FD94E1 /* diagnostics.html */,
+				1C6D36CE0D592439667D3C54 /* json-export.js */,
 				C8437E63DE54650921E23A1D /* settings-schema.js */,
 				1A47B65B41DAAEDAD36130DE /* settings-migrations.js */,
 				46FD43238E0D1A4B51E07442 /* background.js */,

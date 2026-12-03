@@ -1,3 +1,4 @@
+import { captureDiagnosticErrors, recordDiagnostic } from './shared/diagnostics.js'
 import { createFeatureSearchController } from './shared/feature-search-controller.js'
 import {
   get,
@@ -14,6 +15,8 @@ import { DEFAULT_SETTINGS } from './default-settings.js'
 import { settingsTransfer } from './schemas.js'
 
 import './shared/options-components.js'
+
+captureDiagnosticErrors('options', window)
 
 const $body = document.body
 $body.classList.toggle('v5', Number(chrome.runtime.getManifest().version.split('.')[0]) >= 5)
@@ -892,6 +895,7 @@ async function storeConfigChanges(changes) {
       }).catch(() => {})
     }
   } catch (e) {
+    void recordDiagnostic('options', 'config-save-failed', e)
     console.error('[options] error storing config change', e)
   } finally {
     chrome.storage.onChanged.addListener(onStorageChanged)
@@ -1208,6 +1212,9 @@ async function main() {
   })
   $mutedQuotesDetails.addEventListener('toggle', updateMutedQuotesDisplay)
   $mutedWords.addEventListener('input', onMutedWordsInput)
+  document.getElementById('openDiagnostics').addEventListener('click', () => {
+    chrome.tabs.create({ url: chrome.runtime.getURL('shared/diagnostics.html') })
+  })
   $openDebugTraceButton.addEventListener('click', () => {
     chrome.tabs.create({ url: chrome.runtime.getURL('shared/trace.html') })
   })

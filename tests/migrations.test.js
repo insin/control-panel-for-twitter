@@ -391,3 +391,13 @@ describe('release-based storage migrations', () => {
     expect(browser.storage.pendingStorageMigration).toBe('5.2.0')
   })
 })
+
+test('settings migration preserves independent diagnostic histories', async () => {
+  const optionsDiagnostics = [{ stage: 'settings-save-failed' }]
+  const backgroundDiagnostics = [{ stage: 'startup-failed' }]
+  loadStorage({ hideGrokNav: true, optionsDiagnostics, backgroundDiagnostics })
+  await migrateFrom('4.25.0', '4.99.7')
+  expect(browser.storage.optionsDiagnostics).toEqual(optionsDiagnostics)
+  expect(browser.storage.backgroundDiagnostics).toEqual(backgroundDiagnostics)
+  expect(browser.storage.settings).toEqual({ hideGrok: true })
+})
