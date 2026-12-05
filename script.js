@@ -13361,13 +13361,30 @@ function getTimelineItemType($item, conversation = currentPageType == 'Tweet') {
 
 /**
  * @param {Element} $tweet
+ * @param {string} id
+ */
+function isPromotedTweet($tweet, id) {
+  let key = Object.keys($tweet).find(key => key.startsWith('__reactFiber$'))
+  for (let fiber = $tweet[key], depth = 0; fiber && depth < 50; fiber = fiber.return, depth++) {
+    // Stay inside this virtual row, including its Tweet component owners
+    if (fiber.stateNode?.matches?.('li[data-index]')) break
+    let props = fiber.memoizedProps
+    let tweet = props?.tweet
+    if (tweet?.rest_id !== id && tweet?.__id !== btoa(`Tweet:${id}`)) continue
+    if (props.promotion?.type == 'promoted') return true
+  }
+  return false
+}
+
+/**
+ * @param {Element} $tweet
  * @returns {import("./types").TweetType | null}
  */
 function getTweetType($tweet) {
   let path = $tweet.getAttribute('data-href') || ''
-  let author = /^\/([a-zA-Z\d_]{1,20})\/status\/\d+(?:[/?#]|$)/.exec(path)?.[1]
+  let match = /^\/([a-zA-Z\d_]{1,20})\/status\/(\d+)(?:[/?#]|$)/.exec(path)
   let $article = $tweet.querySelector(':scope > article')
-  if (!author || !$article) return null
+  if (!match || !$article) return null
   let $body = $article.querySelector(':scope > article') || $article
   // "Ad" disclosures link to a profile beside More
   let $disclosure = $body.querySelector('a[href]:has(+ button use[href="#icon-more-dots-hor"])')
@@ -13379,6 +13396,7 @@ function getTweetType($tweet) {
   }
   // Boosted disclosures use a span or a button which opens the booster details
   if ($body.querySelector(':scope > :is(span, button) [data-icon="icon-rocket"]')) return 'PROMOTED_TWEET'
+  if (isPromotedTweet($tweet, match[2])) return 'PROMOTED_TWEET'
   // Paid partnerships retain their policy link outside promoted placements
   if ($body.querySelector('a[href^="https://help.x.com/"][href$="/rules-and-policies/paid-partnerships-policy"]:has([data-icon="icon-promoted-square-fill"])')) return 'PAID_PARTNERSHIP'
   let $socialIcon = $article.children.length > 1 ? $article.children[0].querySelector('[data-icon]') : null
