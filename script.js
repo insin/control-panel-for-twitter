@@ -10679,7 +10679,8 @@ const PAGE_ROUTES = [
   ['HomeTimeline', /^\/home\/?$/],
   ['List', /^\/i\/lists\/\d+(?:\/|$)/],
   ['Lists', /^\/[a-zA-Z\d_]{1,20}\/lists\/?$/],
-  ['MediaViewer', /^\/[a-zA-Z\d_]{1,20}\/status\/\d+\/(?:(?:photo|video)\/\d+|mediaviewer)\/?$/],
+  ['ImmersiveMediaViewer', /^\/[a-zA-Z\d_]{1,20}\/status\/\d+\/mediaviewer\/?$/],
+  ['MediaViewer', /^\/[a-zA-Z\d_]{1,20}\/status\/\d+\/(?:photo|video)\/\d+\/?$/],
   ['Notifications', /^\/notifications(?:\/|$)/],
   ['PremiumSignup', /^\/i\/premium_sign_up(?:\/|$)/],
   ['Search', /^\/(?:search|hashtag)(?:\/|$)/],
@@ -10690,6 +10691,7 @@ const PAGE_ROUTES = [
   ['TweetEngagement', /^\/[a-zA-Z\d_]{1,20}\/status\/\d+\/(?:retweets|reposts|likes)\/?$/],
 ]
 const PERSISTENT_TAB_PAGES = new Set(['Communities', 'Community', 'History', 'Notifications', 'Profile', 'Search'])
+const MEDIA_VIEWER_PAGE_TYPES = new Set(['MediaViewer', 'ImmersiveMediaViewer'])
 const ROUTED_MODAL_SELECTORS = new Map([
   ['Settings', () => SETTINGS_MODAL_SELECTOR],
   ['ComposeTweetPage', () => '[data-base-ui-portal] [role="dialog"][data-slot="xds-modal-surface"]'],
@@ -11059,7 +11061,7 @@ function processCurrentPage() {
   if (currentPageType && currentPageType != type) document.body.classList.remove(currentPageType)
   if (type) document.body.classList.add(type)
   currentPageType = type
-  if (type != 'Tweet' && getPageType(location.pathname, '') != 'MediaViewer') {
+  if (type != 'Tweet' && !MEDIA_VIEWER_PAGE_TYPES.has(getPageType(location.pathname, ''))) {
     replySortTweetId = ''
     userSortedReplies = false
     requestedReplySort = ''
@@ -14148,7 +14150,7 @@ function configureReplySort(tweetPath) {
     requestedReplySort = ''
   }
   if (settings.sortReplies == 'relevant' || userSortedReplies ||
-      location.pathname != tweetPath && !(location.pathname.startsWith(`${tweetPath}/`) && getPageType(location.pathname, '') == 'MediaViewer')) return
+      location.pathname != tweetPath && !(location.pathname.startsWith(`${tweetPath}/`) && MEDIA_VIEWER_PAGE_TYPES.has(getPageType(location.pathname, '')))) return
   let sort = settings.sortReplies == 'liked' ? 'likes' : 'recency'
   let key = `${id}:${sort}`
   if (new URLSearchParams(location.search).get('sort_replies') == sort || requestedReplySort == key) return
