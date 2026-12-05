@@ -12844,7 +12844,12 @@ const configureCss = (() => {
       `)
     }
     if (settings.tweakQuoteTweetsPage) {
-      hideCssSelectors.push('body.QuoteTweets main [data-slot="embedded-tweet-frame"]')
+      hideCssSelectors.push(
+        // Hide the quoted Tweet
+        'body.QuoteTweets main [data-slot="embedded-tweet-frame"]',
+        // Hide the photo in "Post photo" QTs
+        'body.QuoteTweets main [data-href] > article div:has(+ [class~="@container"]) > div:has(a[href*="/status/"]:not([data-engagement-action="media"]))',
+      )
     }
     if (desktop && !settings.hideSidebarContent && settings.hideWhatsHappening) {
       hideCssSelectors.push(`${sidebarSections}:has(a[href="/explore"])`)
