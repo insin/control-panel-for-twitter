@@ -26,6 +26,7 @@ export const DEFAULT_SETTINGS = {
   fontSize: 'default',
   hideAdsNav: true,
   hideAiTweets: false,
+  hideArticlesNav: false,
   hideBookmarkButton: false,
   hideBookmarkMetrics: true,
   hideBusinessNav: true,

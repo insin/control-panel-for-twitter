@@ -42,6 +42,7 @@ export const currentSettingsSchema = {
   fontSize: oneOf(['xSmall', 'small', 'default', 'large', 'xLarge']),
   hideAdsNav: boolean(),
   hideAiTweets: boolean(),
+  hideArticlesNav: boolean(),
   hideBookmarkButton: boolean(),
   hideBookmarkMetrics: boolean(),
   hideBusinessNav: boolean(),

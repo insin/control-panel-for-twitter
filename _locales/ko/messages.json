@@ -146,6 +146,9 @@
   "hideAiTweets": {
     "message": "‘AI로 제작됨’ 트윗 숨기기"
   },
+  "hideArticlesNav": {
+    "message": "아티클"
+  },
   "hideAllMetrics": {
     "message": "모두 숨기기"
   },

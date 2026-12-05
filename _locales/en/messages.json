@@ -149,6 +149,9 @@
   "hideAiTweets": {
     "message": "Hide \"Made with AI\" Tweets"
   },
+  "hideArticlesNav": {
+    "message": "Articles"
+  },
   "hideAllMetrics": {
     "message": "Hide all"
   },

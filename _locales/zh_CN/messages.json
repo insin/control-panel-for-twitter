@@ -146,6 +146,9 @@
   "hideAiTweets": {
     "message": "隐藏“由 AI 生成”的推文"
   },
+  "hideArticlesNav": {
+    "message": "文章"
+  },
   "hideAllMetrics": {
     "message": "全部隐藏"
   },

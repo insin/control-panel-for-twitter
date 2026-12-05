@@ -146,6 +146,9 @@
   "hideAiTweets": {
     "message": "「AIで生成」ツイートを非表示"
   },
+  "hideArticlesNav": {
+    "message": "記事"
+  },
   "hideAllMetrics": {
     "message": "すべて非表示"
   },

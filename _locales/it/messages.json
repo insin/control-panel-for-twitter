@@ -146,6 +146,9 @@
   "hideAiTweets": {
     "message": "Nascondi i tweet “Realizzato con l'AI”"
   },
+  "hideArticlesNav": {
+    "message": "Articoli"
+  },
   "hideAllMetrics": {
     "message": "Nascondi tutte"
   },

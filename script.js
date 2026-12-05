@@ -30,6 +30,7 @@ const DEFAULT_SETTINGS = {
   fontSize: 'default',
   hideAdsNav: true,
   hideAiTweets: false,
+  hideArticlesNav: false,
   hideBookmarkButton: false,
   hideBookmarkMetrics: true,
   hideBusinessNav: true,
@@ -12524,6 +12525,9 @@ const configureCss = (() => {
     }
     if (settings.hideAdsNav) {
       hideCssSelectors.push(`${navItems}[href^="https://ads.x.com/"]`)
+    }
+    if (settings.hideArticlesNav) {
+      hideCssSelectors.push(`${navItems}[href="/compose/articles"]`)
     }
     if (settings.hideBookmarkButton) {
       let keepFocused = settings.showBookmarkButtonUnderFocusedTweets ? `:not(${FOCUSED_TWEET_SELECTOR} *)` : ''
