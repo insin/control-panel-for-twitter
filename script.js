@@ -23,6 +23,7 @@ const DEFAULT_SETTINGS = {
   disableTweetTextFormatting: false,
   disableUsSportFeatures: true,
   disableVideoLooping: true,
+  disableVideoScrolling: false,
   disabledHomeTimelineRedirect: 'notifications',
   dontUseChirpFont: false,
   dropdownMenuFontWeight: true,
@@ -11082,6 +11083,8 @@ function processCurrentPage() {
     tweakExplorePage()
   } else if (type == 'HomeTimeline') {
     tweakHomeTimelinePage()
+  } else if (type == 'ImmersiveMediaViewer') {
+    observeImmersiveVideoFeed()
   } else if (ROUTED_MODAL_SELECTORS.has(type)) {
     tweakRoutedModalPage(type)
   } else {
@@ -12272,6 +12275,12 @@ const configureCss = (() => {
       // Mobile account-menu app promotion
       '[role="dialog"]:has(nav a[href="/logout"]) > div:not(:has(nav)):has([data-icon="icon-logo-x"]):has(button [data-icon="icon-close-md"])',
     ]
+
+    if (settings.disableVideoScrolling) {
+      cssRules.push(`
+        [data-immersive-viewer] .snap-y { overflow-y: hidden !important; }
+      `)
+    }
 
     if (settings.tweetMediaGrid) {
       cssRules.push(`
@@ -13538,6 +13547,76 @@ function shouldHideTimelineTweet(type, timelineId) {
 //#endregion
 
 //#region Page observers
+function observeImmersiveVideoFeed() {
+  let name = 'immersive video feed'
+  if (!enabled || !settings.disableVideoScrolling) {
+    pageObservers.get(name)?.disconnect()
+    return
+  }
+  if (pageObservers.has(name)) return
+  let keys = new Set(['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'j', 'k'])
+  let pending = new Map()
+
+  /** @param {KeyboardEvent} event */
+  function onKeyDown(event) {
+    if (!enabled || !settings.disableVideoScrolling || event.defaultPrevented ||
+        event.altKey || event.ctrlKey || event.metaKey || event.isComposing ||
+        !keys.has(event.key.length == 1 ? event.key.toLowerCase() : event.key)) return
+    let $target = event.target
+    if (!($target instanceof Element) || !$target.closest('[data-immersive-viewer] .snap-y') ||
+        $target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="slider"], [role="spinbutton"], [role="menu"], [role="dialog"]')) return
+    event.preventDefault()
+    event.stopImmediatePropagation()
+  }
+
+  /** @param {Event} event */
+  function onEnded(event) {
+    let $video = event.target
+    if (!enabled || !settings.disableVideoScrolling || !($video instanceof HTMLVideoElement)) return
+    let $pager = $video.closest('[data-immersive-viewer] .snap-y')
+    if (!$pager) return
+    let $viewer = $pager.closest('[data-immersive-viewer]')
+    let key = Object.keys($pager).find(key => key.startsWith('__reactFiber$'))
+    for (let fiber = $pager[key], depth = 0; fiber && depth < 50; fiber = fiber.return, depth++) {
+      if (fiber.stateNode === $viewer) break
+      let patched = false
+      let values = new Set([fiber.memoizedProps?.value, fiber.alternate?.memoizedProps?.value])
+      for (let actions of values) {
+        if (!actions || !['focus', 'goNext', 'goPrevious', 'goTo'].every(key => typeof actions[key] == 'function')) continue
+        pending.get(actions)?.()
+        let descriptor = Object.getOwnPropertyDescriptor(actions, 'goTo')
+        if (!descriptor?.configurable || typeof descriptor.value != 'function') continue
+        let original = actions.goTo
+        let timer
+        function goTo(...args) {
+          // Block Auto-advance during the ended event while allowing later manual navigation
+          if (event.eventPhase != 0 && enabled && settings.disableVideoScrolling) return
+          return original.apply(this, args)
+        }
+        function restore() {
+          clearTimeout(timer)
+          if (actions.goTo === goTo) Object.defineProperty(actions, 'goTo', descriptor)
+          pending.delete(actions)
+        }
+        Object.defineProperty(actions, 'goTo', {...descriptor, value: goTo})
+        pending.set(actions, restore)
+        timer = setTimeout(restore, 0)
+        patched = true
+      }
+      if (patched) return
+    }
+  }
+
+  document.addEventListener('keydown', onKeyDown, true)
+  document.addEventListener('ended', onEnded, true)
+  pageObservers.set(name, {name, disconnect() {
+    document.removeEventListener('keydown', onKeyDown, true)
+    document.removeEventListener('ended', onEnded, true)
+    for (let restore of pending.values()) restore()
+    pageObservers.delete(name)
+  }})
+}
+
 async function observeProfileSubscriptions() {
   let $main = /** @type {HTMLElement} */ (document.querySelector('main'))
   if (!$main) return

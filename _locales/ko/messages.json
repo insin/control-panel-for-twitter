@@ -83,6 +83,9 @@
   "disableVideoLooping": {
     "message": "동영상 반복 재생 비활성화"
   },
+  "disableVideoScrolling": {
+    "message": "동영상 스크롤 비활성화"
+  },
   "disabledHomeTimelineRedirect": {
     "message": "홈 리디렉션 대상"
   },

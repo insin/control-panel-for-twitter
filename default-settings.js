@@ -19,6 +19,7 @@ export const DEFAULT_SETTINGS = {
   disableTweetTextFormatting: false,
   disableUsSportFeatures: true,
   disableVideoLooping: true,
+  disableVideoScrolling: false,
   disabledHomeTimelineRedirect: 'notifications',
   dontUseChirpFont: false,
   dropdownMenuFontWeight: true,

@@ -83,6 +83,9 @@
   "disableVideoLooping": {
     "message": "Disattiva la riproduzione in loop dei video"
   },
+  "disableVideoScrolling": {
+    "message": "Disattiva lo scorrimento dei video"
+  },
   "disabledHomeTimelineRedirect": {
     "message": "Reindirizza la Home a"
   },

@@ -83,6 +83,9 @@
   "disableVideoLooping": {
     "message": "Désactiver la lecture en boucle des vidéos"
   },
+  "disableVideoScrolling": {
+    "message": "Désactiver le défilement des vidéos"
+  },
   "disabledHomeTimelineRedirect": {
     "message": "Rediriger Accueil vers"
   },

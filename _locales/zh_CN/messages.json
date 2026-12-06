@@ -83,6 +83,9 @@
   "disableVideoLooping": {
     "message": "禁用视频循环播放"
   },
+  "disableVideoScrolling": {
+    "message": "禁用视频滚动"
+  },
   "disabledHomeTimelineRedirect": {
     "message": "将主页重定向至"
   },

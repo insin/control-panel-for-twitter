@@ -84,6 +84,9 @@
   "disableVideoLooping": {
     "message": "Disable video looping"
   },
+  "disableVideoScrolling": {
+    "message": "Disable video scrolling"
+  },
   "disabledHomeTimelineRedirect": {
     "message": "Redirect Home to"
   },

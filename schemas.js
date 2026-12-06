@@ -35,6 +35,7 @@ export const currentSettingsSchema = {
   disableTweetTextFormatting: boolean(),
   disableUsSportFeatures: boolean(),
   disableVideoLooping: boolean(),
+  disableVideoScrolling: boolean(),
   disabledHomeTimelineRedirect: oneOf(['notifications', 'messages']),
   dontUseChirpFont: boolean(),
   dropdownMenuFontWeight: boolean(),

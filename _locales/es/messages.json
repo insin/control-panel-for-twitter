@@ -83,6 +83,9 @@
   "disableVideoLooping": {
     "message": "Desactivar la repetición de vídeos"
   },
+  "disableVideoScrolling": {
+    "message": "Desactivar el desplazamiento entre vídeos"
+  },
   "disabledHomeTimelineRedirect": {
     "message": "Redirigir Inicio a"
   },

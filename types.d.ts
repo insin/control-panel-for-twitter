@@ -84,6 +84,7 @@ export type UserSettings = {
   disableTweetTextFormatting: boolean
   disableUsSportFeatures: boolean,
   disableVideoLooping: boolean
+  disableVideoScrolling: boolean
   disabledHomeTimelineRedirect: 'notifications' | 'messages'
   dontUseChirpFont: boolean
   dropdownMenuFontWeight: boolean

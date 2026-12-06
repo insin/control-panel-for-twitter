@@ -83,6 +83,9 @@
   "disableVideoLooping": {
     "message": "動画のループ再生を無効にする"
   },
+  "disableVideoScrolling": {
+    "message": "動画のスクロールを無効にする"
+  },
   "disabledHomeTimelineRedirect": {
     "message": "「ホーム」のリダイレクト先"
   },
