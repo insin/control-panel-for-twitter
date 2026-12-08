@@ -12623,11 +12623,15 @@ const configureCss = (() => {
       }
       hideCssSelectors.push(
         `${following} [class~="group-data-active/tab:w-4"]`,
+        `${following} .w-4:has([data-icon="icon-chevron-down-md"])`,
         `${following} span:has(> [data-icon="icon-chevron-down-md"])`,
       )
       cssRules.push(`
-        ${following} [class~="group-data-active/tab:pe-2"] {
+        ${following} :is([class~="group-data-active/tab:pe-2"], .pe-2) {
           padding-inline-end: 0 !important;
+        }
+        ${following} [class~="transition-[translate]"] {
+          translate: none !important;
         }
       `)
     }
