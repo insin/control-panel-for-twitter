@@ -13376,18 +13376,20 @@ function getTimelineItemType($item, conversation = currentPageType == 'Tweet') {
 }
 
 /**
- * @param {Element} $tweet
+ * @param {Element} $article
  * @param {string} id
  */
-function isPromotedTweet($tweet, id) {
-  let key = Object.keys($tweet).find(key => key.startsWith('__reactFiber$'))
-  for (let fiber = $tweet[key], depth = 0; fiber && depth < 50; fiber = fiber.return, depth++) {
-    // Stay inside this virtual row, including its Tweet component owners
+function isPromotedTweet($article, id) {
+  let relayId = btoa(`Tweet:${id}`)
+  let key = Object.keys($article).find(key => key.startsWith('__reactFiber$'))
+  for (let fiber = $article[key], depth = 0; fiber && depth < 50; fiber = fiber.return, depth++) {
+    // The Tweet component owns the article inside the outer timeline entry
     if (fiber.stateNode?.matches?.('li[data-index]')) break
-    let props = fiber.memoizedProps
-    let tweet = props?.tweet
-    if (tweet?.rest_id !== id && tweet?.__id !== btoa(`Tweet:${id}`)) continue
-    if (props.promotion?.type == 'promoted') return true
+    for (let props of [fiber.memoizedProps, fiber.alternate?.memoizedProps]) {
+      let tweet = props?.tweet
+      if (tweet?.rest_id !== id && tweet?.__id !== relayId) continue
+      if (props.promotion?.type == 'promoted') return true
+    }
   }
   return false
 }
@@ -13412,7 +13414,7 @@ function getTweetType($tweet) {
   }
   // Boosted disclosures use a span or a button which opens the booster details
   if ($body.querySelector(':scope > :is(span, button) [data-icon="icon-rocket"]')) return 'PROMOTED_TWEET'
-  if (isPromotedTweet($tweet, match[2])) return 'PROMOTED_TWEET'
+  if (isPromotedTweet($article, match[2])) return 'PROMOTED_TWEET'
   // Paid partnerships retain their policy link outside promoted placements
   if ($body.querySelector('a[href^="https://help.x.com/"][href$="/rules-and-policies/paid-partnerships-policy"]:has([data-icon="icon-promoted-square-fill"])')) return 'PAID_PARTNERSHIP'
   let $socialIcon = $article.children.length > 1 ? $article.children[0].querySelector('[data-icon]') : null
