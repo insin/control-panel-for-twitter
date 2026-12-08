@@ -28,7 +28,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.13",
-    "@soitis/soext": "0.0.1",
+    "@soitis/soext": "0.0.2",
     "@types/chrome": "0.2.x",
     "@types/node": "25.x",
     "clipboardy": "5.x",
