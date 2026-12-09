@@ -12660,8 +12660,8 @@ const configureCss = (() => {
       }
       if (settings.hideFollowingMetrics) {
         hideCssSelectors.push(
-          'body.Profile main a:is([href$="/following"], [href$="/followers"], [href$="/verified_followers"]) span.font-bold',
-          '[data-base-ui-portal] a:is([href$="/following"], [href$="/followers"], [href$="/verified_followers"]) span.font-bold',
+          'body.Profile main a:is([href$="/following"], [href$="/followers"], [href$="/verified_followers"]) > :first-child > :first-child',
+          '[data-base-ui-portal] a:is([href$="/following"], [href$="/followers"], [href$="/verified_followers"]) > :first-child > :first-child',
         )
       }
       if (settings.hideProfileHeaderMetrics) {
