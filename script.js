@@ -6360,6 +6360,12 @@ const configureCss = (() => {
         )
       }
     }
+    if (settings.hideArticlesNav) {
+      hideCssSelectors.push(
+        `${desktop ? Selectors.PRIMARY_NAV_DESKTOP : Selectors.PRIMARY_NAV_MOBILE} a[href="/compose/articles"]`,
+        `${menuRole} a[href="/compose/articles"]`,
+      )
+    }
     if (settings.hideCalls) {
       hideCssSelectors.push(`${menuRole} a[href="/i/calls"]`)
     }
