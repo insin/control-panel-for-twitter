@@ -11877,7 +11877,7 @@ const observeOverlays = (() => {
   function tweetPath($items, id) {
     let focusedId = /^urt:conversation:(\d+)(?::|$)/.exec(id)?.[1]
     if (!focusedId) return ''
-    let $focused = $items.find($item => $item.matches(FOCUSED_TWEET_SELECTOR))
+    let $focused = $items.map(getTimelineItemContent).find($item => $item.matches(FOCUSED_TWEET_SELECTOR))
     // A media portal's focused permalink can precede the router URL update
     let paths = Array.from($focused?.querySelectorAll('a[href]') || []).map($link => $link.getAttribute('href'))
     paths.push(location.pathname)
@@ -11991,7 +11991,7 @@ const observeOverlays = (() => {
       isCurrent: () => Boolean($viewer?.isConnected),
       timelineSelector: ':is([id^="urt:conversation:"], [data-cpft-timeline^="urt:conversation:"])',
       onItemsChanged($items, id, changedItems) {
-        if ($items.some($item => $item.matches(FOCUSED_TWEET_SELECTOR))) initialFocused.disconnect()
+        if ($items.some($item => getTimelineItemContent($item).matches(FOCUSED_TWEET_SELECTOR))) initialFocused.disconnect()
         let idMatch = /^urt:conversation:(\d+)(?::|$)/.exec(id)?.[1]
         let nextPath = tweetPath($items, id) || (idMatch == /\/status\/(\d+)/.exec(path)?.[1] ? path : '')
         if (!nextPath) return
@@ -13223,14 +13223,15 @@ function createIndividualTweetTimelineProcessor(tweetPath = currentPagePath) {
       timelineId = nextTimelineId
       focusedIndex = null
     }
-    let $focused = $items.find($item => $item.matches(FOCUSED_TWEET_SELECTOR))
+    let $focused = $items.map(getTimelineItemContent).find($item => $item.matches(FOCUSED_TWEET_SELECTOR))
     if ($focused) {
       let index = Number($focused.closest('li[data-index]').getAttribute('data-index'))
       focusedIndex = Number.isInteger(index) && index >= 0 ? index : null
     }
     let ids = new Set(focusedId ? [focusedId] : [])
     for (let $item of $items) {
-      let path = $item.getAttribute('data-href') || $item.children[0]?.getAttribute('data-href') || ''
+      let $content = getTimelineItemContent($item)
+      let path = $content.getAttribute('data-href') || $content.children[0]?.getAttribute('data-href') || ''
       let id = /\/status\/(\d+)/.exec(path)?.[1]
       if (id) ids.add(id)
     }
@@ -13259,8 +13260,9 @@ function createIndividualTweetTimelineProcessor(tweetPath = currentPagePath) {
         continue
       }
       // Continuations, including OP replies, share the initial reply's hide decision
-      let $tweet = $item.hasAttribute('data-href') || type == 'FOCUSED_TWEET' ? $item :
-        type == 'THREAD' || $item.children.length == 1 ? $item.children[0] : null
+      let $content = getTimelineItemContent($item)
+      let $tweet = $content.hasAttribute('data-href') || type == 'FOCUSED_TWEET' ? $content :
+        type == 'THREAD' || $content.children.length == 1 ? getTimelineItemContent($content.children[0]) : null
       if (changed) {
         cached.tweetType = type == 'THREAD' ? getTweetType($tweet) : type
         cached.unavailable = processUnavailableTweetContent($item, $tweet || $item)
@@ -13289,8 +13291,9 @@ function createIndividualTweetTimelineProcessor(tweetPath = currentPagePath) {
         (author && author == state.viewer.screenName?.toLowerCase()))
       let index = Number($item.closest('li[data-index]').getAttribute('data-index'))
       // VerticalConversation wraps replies - ancestors and the focus are individual cards
+      let $content = getTimelineItemContent($item)
       let replyGroup = Boolean(matchesConversation && !$item.hasAttribute('data-href') &&
-        $item.children[0]?.matches('[data-href]:has(> article)'))
+        ($content.hasAttribute('data-href') || $content.children[0]?.matches('[data-href]:has(> article)')))
       let reply = focusedIndex != null ? index > focusedIndex : replyGroup
       let context = JSON.stringify([reply, isOp, isUser, user])
       if (!changed && cached.context == context) return
@@ -13339,11 +13342,27 @@ function createIndividualTweetTimelineProcessor(tweetPath = currentPagePath) {
   }
 }
 
+/** @param {Element} $item */
+function getTimelineItemContent($item) {
+  // Skip single-child layout wrappers without descending into an article
+  let $content = $item
+  while (!$content.getAttribute('data-href') && $content.children.length == 1) {
+    let $child = $content.children[0]
+    if ($child.matches?.('article')) break
+    if (typeof $child.getAttribute != 'function') break
+    $content = $child
+  }
+  return $content.getAttribute('data-href') || Array.from($content.children).some(
+    $child => $child.matches?.('article') || $child.getAttribute?.('data-href'),
+  ) ? $content : $item
+}
+
 /**
  * @param {Element} $item
  * @returns {import("./types").TimelineItemType}
  */
 function getTimelineItemType($item, conversation = currentPageType == 'Tweet') {
+  $item = getTimelineItemContent($item)
   // Suggested-user modules combine profile cards with a heading or connect-people footer
   if ($item.querySelector(':scope > [data-href]:not(:has(article)) .x-avatar') &&
       ($item.querySelector(':scope > a:is([href="/i/connect_people"], [href^="/i/connect_people?"])') ||
@@ -13403,6 +13422,7 @@ function isPromotedTweet($article, id) {
  * @returns {import("./types").TweetType | null}
  */
 function getTweetType($tweet) {
+  $tweet = getTimelineItemContent($tweet)
   let path = $tweet.getAttribute('data-href') || ''
   let match = /^\/([a-zA-Z\d_]{1,20})\/status\/(\d+)(?:[/?#]|$)/.exec(path)
   let $article = $tweet.querySelector(':scope > article')
@@ -13434,6 +13454,7 @@ function getTweetType($tweet) {
 
 /** @param {Element | null} $tweet */
 function hasAiDisclosure($tweet) {
+  if ($tweet) $tweet = getTimelineItemContent($tweet)
   let $article = $tweet?.querySelector(':scope > article')
   let $body = $article?.querySelector(':scope > article') || $article
   // Only count icons whose nearest article is the Tweet's own article
@@ -13458,13 +13479,15 @@ function shouldMuteTweet($tweet) {
 function processTimelineItems($items, timelineId) {
   for (let $item of $items) {
     let type = getTimelineItemType($item)
-    let isAi = (settings.hideAiTweets || debug) && hasAiDisclosure(type == 'THREAD' ? $item.children[0] : $item)
+    let $content = getTimelineItemContent($item)
+    let $tweet = type == 'THREAD' ? $content.children[0] : $content
+    let isAi = (settings.hideAiTweets || debug) && hasAiDisclosure($tweet)
     if (debug) $item.setAttribute('data-item-type', `${type}${isAi ? ' / AI' : ''}`)
     else $item.removeAttribute('data-item-type')
     let own = (settings.hideAiTweets && isAi || settings.hidePaidPartnerships && type == 'PAID_PARTNERSHIP') && isOwnTweet($item)
     let ad = type == 'PROMOTED_TWEET' || settings.hidePaidPartnerships && type == 'PAID_PARTNERSHIP' && !own
     // Grouped threads follow their initial tweet's shared-content setting
-    let tweetType = type == 'THREAD' ? getTweetType($item.children[0]) : type
+    let tweetType = type == 'THREAD' ? getTweetType($tweet) : type
     let hidden = shouldHideTimelineTweet(tweetType, timelineId)
     hidden ||= processUnavailableTweetContent($item)
     hidden ||= settings.hideAiTweets && isAi && !own
@@ -13482,6 +13505,7 @@ function processTimelineItems($items, timelineId) {
 
 /** @param {Element} $tweet */
 function isOwnTweet($tweet) {
+  $tweet = getTimelineItemContent($tweet)
   let path = $tweet.getAttribute('data-href') ||
     $tweet.children[0]?.getAttribute('data-href') ||
     $tweet.querySelector('a[href*="/status/"][data-base-ui-tooltip-trigger]:not([data-slot="embedded-tweet-frame"] a)')?.getAttribute('href') || ''
@@ -13497,6 +13521,7 @@ function isOwnTweet($tweet) {
  * @param {Element} [$tweet]
  */
 function processUnavailableTweetContent($item, $tweet = $item) {
+  $tweet = getTimelineItemContent($tweet)
   let unavailable = false
   for (let $frame of $item.querySelectorAll('[data-slot="embedded-tweet-frame"]')) {
     // Resolved quotes and loading skeletons must not be mistaken for warnings
@@ -14323,7 +14348,7 @@ function tweakIndividualTweetPage() {
     timelineSelector: ':is([id^="urt:conversation:"], [data-cpft-timeline^="urt:conversation:"])',
     onItemsChanged($items, id, changedItems) {
       // Row processing precedes onContentChanged, even when React reuses the focused card
-      if ($items.some($item => $item.matches(FOCUSED_TWEET_SELECTOR))) initialFocused?.disconnect()
+      if ($items.some($item => getTimelineItemContent($item).matches(FOCUSED_TWEET_SELECTOR))) initialFocused?.disconnect()
       return processItems($items, id, changedItems)
     },
     onContentChanged($content) {
