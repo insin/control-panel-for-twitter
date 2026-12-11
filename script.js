@@ -12603,6 +12603,8 @@ const configureCss = (() => {
         '[data-slot="xds-dock"] > [data-slot="xds-dock-window"]:has(> [data-slot="xds-dock-launcher"] [data-icon="icon-logo-grok"])',
         // Grok actions in Tweets, profiles and hovercards
         'button:has([data-icon="icon-logo-grok"])',
+        // Composer overflow menu action
+        '[data-slot="xds-menu-item"]:has([data-icon="icon-logo-grok"])',
       )
     }
     if (settings.hideHistoryNav) {
