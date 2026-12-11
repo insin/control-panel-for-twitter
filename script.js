@@ -10661,6 +10661,7 @@ const EMBED_ACCENT_TOKENS = ['--x-fg-brand', '--x-fg-on-brand', '--x-btn-brand',
 const FOCUSED_TWEET_SELECTOR = ':is([data-navigation-stop][tabindex="-1"], [data-cpft-focused-tweet]):has(> article)'
 const HOME_TIMELINE_TAB_SELECTOR = 'main [role="tab"][data-pinned-timeline]'
 const LOGO_PATH_SELECTOR = ':is(a[href="/home"], header[data-page-header]) svg[data-icon="icon-logo-x"] > path'
+const ANIMATED_LOGO_SELECTOR = 'a[href="/home"][aria-label] > svg:not([data-icon])'
 const MEDIA_VIEWER_SELECTOR = () => `[role="dialog"][data-slot="xds-modal-surface"][aria-label=${JSON.stringify(getString('MEDIA_VIEWER'))}]`
 const MOBILE_NAV_SELECTOR = 'nav:has(> div > a[href="/home"], > div svg:is([data-icon="icon-home"], [data-icon="icon-home-fill"]))'
 const HOME_ICON_SELECTOR = `:is(nav:has(> a[href="/home"]) a[href="/home"], ${MOBILE_NAV_SELECTOR} > div > :is(a, button)) svg`
@@ -12906,6 +12907,12 @@ const configureCss = (() => {
         ${LOGO_PATH_SELECTOR} {
           fill: ${TWITTER_BLUE};
           d: path("${Svgs.TWITTER_LOGO_PATH}");
+        }
+        ${ANIMATED_LOGO_SELECTOR} {
+          background: url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="${TWITTER_BLUE}" d="${Svgs.TWITTER_LOGO_PATH}"/></svg>`)}") center / contain no-repeat;
+        }
+        ${ANIMATED_LOGO_SELECTOR} > * {
+          visibility: hidden;
         }
         ${HOME_ICON_SELECTOR}[data-icon="icon-home"] > path {
           d: path("${Svgs.TWITTER_HOME_INACTIVE_PATH}");
