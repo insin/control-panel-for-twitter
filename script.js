@@ -4281,10 +4281,11 @@ function patchFollowingUrl(url) {
  *   patchUrl: (method: string, url: string) => string
  *   shouldPatchBody: (method: string, url: string) => boolean
  *   patchBody: (body: string) => string
- *   patchResponse?: (response: Response, url: string, headers?: HeadersInit) => Response | Promise<Response>
+ *   patchResponse?: (response: Response, url: string, headers?: HeadersInit, fetch?: typeof globalThis.fetch) => Response | Promise<Response>
+ *   interceptRequest?: (method: string, url: string, headers?: HeadersInit, fetch?: typeof globalThis.fetch) => Promise<Response> | null
  * }} patches
  */
-function patchRequests({patchUrl, shouldPatchBody, patchBody, patchResponse}) {
+function patchRequests({patchUrl, shouldPatchBody, patchBody, patchResponse, interceptRequest}) {
   if (typeof XMLHttpRequest != 'undefined') {
     let open = XMLHttpRequest.prototype.open
     let send = XMLHttpRequest.prototype.send
@@ -4307,11 +4308,15 @@ function patchRequests({patchUrl, shouldPatchBody, patchBody, patchResponse}) {
   }
   if (typeof fetch == 'function') {
     let originalFetch = fetch
+    /** @type {typeof globalThis.fetch} */
+    let unpatchedFetch = (input, init) => originalFetch.call(globalThis, input, init)
     globalThis.fetch = function(input, init) {
       if (!enabled || !settings) return originalFetch.call(this, input, init)
       let request = typeof Request != 'undefined' && input instanceof Request ? input : null
       let url = request ? request.url : String(input)
       let method = String(init?.method || request?.method || 'GET').toUpperCase()
+      let intercepted = interceptRequest?.(method, url, init?.headers ?? request?.headers, unpatchedFetch)
+      if (intercepted) return intercepted
       let patchedUrl = patchUrl(method, url)
       let patch = shouldPatchBody(method, url)
       let send = (body) => {
@@ -4319,7 +4324,7 @@ function patchRequests({patchUrl, shouldPatchBody, patchBody, patchResponse}) {
         let result = request && patchedUrl != url
           ? originalFetch.call(this, new Request(patchedUrl, new Request(request, options)))
           : originalFetch.call(this, patchedUrl != url ? patchedUrl : input, options)
-        return patchResponse ? result.then(response => enabled && settings ? patchResponse(response, url, options?.headers ?? request?.headers) : response) : result
+        return patchResponse ? result.then(response => enabled && settings ? patchResponse(response, url, options?.headers ?? request?.headers, unpatchedFetch) : response) : result
       }
       if (patch && typeof init?.body == 'string') {
         let body = patchBody(init.body)
@@ -11098,6 +11103,9 @@ function processCurrentPage() {
     requestedFollowing = null
     if (type == 'List' || type == 'Profile' || type == 'Trending' || type == 'Community') {
       if (type == 'Profile' && settings.hideSubscriptions) observeProfileSubscriptions()
+      if (type == 'Profile' && settings.unblurSensitiveContent && /^\/[^/]+\/media\/?$/i.test(currentPagePath)) {
+        xwebMediaFallback.observeEmptySsrMedia()
+      }
       observePageTimeline({containerSelector: ':scope > div'})
     } else if (type == 'FollowList' && settings.hideVerifiedTabs) {
       // A direct visit can reach title setup before the follow-list UI mounts
@@ -14644,12 +14652,538 @@ function patchReplySortUrl(url) {
   }
 }
 
+//#region xweb Media tab fallback
+/**
+ * Removes sensitive content flags and blurs from GraphQL response data, in place.
+ * @param {any} root
+ * @returns {boolean}
+ */
+function unblurXwebData(root) {
+  if (!root || typeof root != 'object') return false
+  let changed = false
+  let stack = [root]
+  while (stack.length) {
+    let value = stack.pop()
+    if (Array.isArray(value)) {
+      for (let i = 0; i < value.length; i++) {
+        let item = value[i]
+        if (item && typeof item == 'object') stack.push(item)
+      }
+      continue
+    }
+    let type = value.__typename
+    if (type == 'User' &&
+        (value.profile_metadata?.profile_interstitial_type == 'sensitive_media' ||
+         value.profile_metadata?.profile_interstitial_type == 'offensive_profile_content')) {
+      value.profile_metadata.profile_interstitial_type = null
+      changed = true
+    } else if (type == 'TweetWithVisibilityResults' || type == 'Tweet') {
+      if (type == 'TweetWithVisibilityResults' &&
+          value.media_visibility_results?.blurred_image_interstitial != null) {
+        value.media_visibility_results.blurred_image_interstitial = null
+        changed = true
+      }
+      let tweet = type == 'TweetWithVisibilityResults' ? value.tweet : value
+      if (tweet?.legacy?.possibly_sensitive === true) {
+        tweet.legacy.possibly_sensitive = false
+        changed = true
+      }
+      if (Array.isArray(tweet?.media_entities2)) {
+        for (let media of tweet.media_entities2) {
+          if (media?.sensitive_media_warning != null) {
+            media.sensitive_media_warning = null
+            changed = true
+          }
+        }
+      }
+    }
+    for (let key of Object.keys(value)) {
+      let child = value[key]
+      if (child && typeof child == 'object') stack.push(child)
+    }
+  }
+  return changed
+}
+
+/**
+ * X leaves adult-labeled posts out of profile Media timelines (UserPhotoTimeline,
+ * UserVideoTimeline) for viewers who aren't age-verified, even with "Show sensitive
+ * content" on, while still returning them in the Posts timeline (UserOriginalsTimeline).
+ * When a Media timeline comes back empty, fetch UserOriginalsTimeline and splice
+ * matching media posts into the response shape xweb expects.
+ */
+const xwebMediaFallback = (() => {
+  const MEDIA_RE = /\/graphql\/[^/?]+\/(User\w*?(Video|Photo|Media)\w*Timeline)(?:\?|$)/
+  const MEDIA_QUERY_RE = /^User\w*?(Video|Photo|Media)\w*Timeline$/
+  const ORIGINALS_RE = /\/graphql\/([^/?]+)\/UserOriginalsTimeline(?:\?|$)/
+  const MIN_ITEMS_FIRST = {Photo: 6, Video: 2, Media: 6}
+  const MIN_ITEMS_NEXT = {Photo: 9, Video: 3, Media: 8}
+  const MAX_NET_PAGES = 3
+  const MAX_TOTAL_PAGES = 8
+  const EMPTY_SCAN_TWEET_CAP = 100
+  const PAGE_COUNT = 40
+  const CACHE_TTL_MS = 3 * 60 * 1000
+  const CACHE_MAX = 20
+  const CURSORS_MAX = 100
+  const GRIDS = {Photo: {id: 'profile-photo-grid-0', component: 'profile-photo'}}
+
+  let originalsQueryId = 'dr_wS8jR_kzpxEpoULBfPw'
+  let pageCountRefused = false
+
+  /** @type {Map<string, string>} Empty page-1 response JSON by `${acct}|${queryName}` */
+  let templates = new Map()
+  /** @type {Map<string, {entries: any[], pin: any, bottom: string | null, tweetCount: number, ts: number}>} */
+  let pageCache = new Map()
+  /** @type {Map<string, Set<string>>} Already-shown tweet IDs by `${acct}|${queryName}` */
+  let shown = new Map()
+  /** @type {Set<string>} Bottom cursors handed out by this fallback */
+  let ourCursors = new Set()
+  /** @type {Set<string>} Media timelines already seen via fetch() in this page lifetime */
+  let fetchedTimelines = new Set()
+  /** @type {Set<string>} Empty SSR media timelines already refetched once */
+  let ssrRefetched = new Set()
+
+  function lruSet(map, key, value, max = CACHE_MAX) {
+    map.delete(key)
+    map.set(key, value)
+    while (map.size > max) map.delete(map.keys().next().value)
+  }
+
+  function rememberCursor(cursor) {
+    ourCursors.delete(cursor)
+    ourCursors.add(cursor)
+    while (ourCursors.size > CURSORS_MAX) ourCursors.delete(ourCursors.values().next().value)
+  }
+
+  function parseGraphqlUrl(url) {
+    try {
+      let parsed = new URL(url, location.origin)
+      let vars = JSON.parse(parsed.searchParams.get('variables') || '{}')
+      let origin = `${parsed.protocol}//${parsed.host}${parsed.pathname.split('/graphql/')[0]}`
+      return {origin, vars}
+    } catch {
+      return null
+    }
+  }
+
+  function accountKey(vars) {
+    let raw = vars?.screenName || vars?.userId || vars?.rest_id
+    return raw ? String(raw).toLowerCase() : ''
+  }
+
+  function findTimeline(data) {
+    let result = data?.data?.user_result_by_screen_name?.result ||
+      data?.data?.user_result?.result || data?.data?.user?.result
+    if (!result || typeof result != 'object') return null
+    let key = Object.keys(result).find(k => /timeline/i.test(k) && result[k]?.timeline?.instructions)
+    return key ? result[key].timeline : null
+  }
+
+  function entriesOf(timeline) {
+    let out = []
+    for (let ins of timeline.instructions || []) {
+      if (Array.isArray(ins.entries)) out.push(...ins.entries)
+      if (ins.entry) out.push(ins.entry)
+    }
+    return out
+  }
+
+  let isCursor = e => e?.content?.__typename == 'TimelineTimelineCursor'
+  let cursorType = e => e?.content?.cursor_type || e?.content?.cursorType
+  let isTweetEntry = e => /^tweet-\d+$/.test(String(e?.entry_id || ''))
+  let tweetId = e => String(e.entry_id).slice(6)
+  let tweetBigInt = e => BigInt(tweetId(e))
+  let byNewest = (a, b) => {
+    let x = tweetBigInt(a)
+    let y = tweetBigInt(b)
+    return y > x ? 1 : y < x ? -1 : 0
+  }
+
+  function tweetOf(entry) {
+    let result = entry?.content?.content?.tweet_results?.result
+    return result?.tweet || result
+  }
+
+  function mediaTypes(tweet) {
+    let media = tweet?.media_entities2 || tweet?.legacy?.extended_entities?.media
+    return Array.isArray(media) ? media.map(m => m?.type) : []
+  }
+
+  function matchesKind(entry, kind) {
+    if (!isTweetEntry(entry)) return false
+    let types = mediaTypes(tweetOf(entry))
+    if (!types.length) return false
+    if (kind == 'Video') return types.some(t => t == 'video' || t == 'animated_gif')
+    if (kind == 'Photo') return types.includes('photo')
+    return true
+  }
+
+  function extractPage(data) {
+    let timeline = findTimeline(data)
+    if (!timeline) return null
+    let pin = null
+    let bottom = null
+    let tweetCount = 0
+    let entries = []
+    for (let ins of timeline.instructions || []) {
+      if (ins.__typename == 'TimelinePinEntry' || ins.type == 'TimelinePinEntry') {
+        if (matchesKind(ins.entry, 'Media')) pin = ins.entry
+        continue
+      }
+      for (let e of ins.entries || []) {
+        if (isCursor(e)) {
+          if (cursorType(e) == 'Bottom') bottom = e.content.value
+        } else if (isTweetEntry(e)) {
+          tweetCount++
+          if (mediaTypes(tweetOf(e)).length) entries.push(e)
+        }
+      }
+    }
+    return {entries, pin, bottom, tweetCount, ts: Date.now()}
+  }
+
+  function getCachedPage(key) {
+    let page = pageCache.get(key)
+    if (!page) return null
+    if (Date.now() - page.ts >= CACHE_TTL_MS) {
+      pageCache.delete(key)
+      return null
+    }
+    return page
+  }
+
+  async function fetchOriginalsPage(fetchFn, origin, vars, cursor, requestHeaders) {
+    let acct = accountKey(vars)
+    let key = `${acct}|${cursor || ''}`
+    let cached = getCachedPage(key)
+    if (cached) return {page: cached, fromNetwork: false}
+
+    let headers = new Headers(requestHeaders)
+    headers.delete('x-client-transaction-id')
+    let base = {...vars, cursor: cursor || null, sortByMostLiked: null}
+    let fallbackCount = vars.count || 20
+    let get = count => fetchFn(
+      `${origin}/graphql/${originalsQueryId}/UserOriginalsTimeline?variables=${encodeURIComponent(JSON.stringify({...base, count}))}`,
+      {credentials: 'include', headers},
+    )
+
+    let resp = await get(pageCountRefused ? fallbackCount : PAGE_COUNT)
+    if (!resp.ok && !pageCountRefused && PAGE_COUNT != fallbackCount) {
+      pageCountRefused = true
+      log(`media fallback: count ${PAGE_COUNT} refused (${resp.status}), using ${fallbackCount}`)
+      resp = await get(fallbackCount)
+    }
+    if (!resp.ok) throw new Error(`UserOriginalsTimeline failed (${resp.status})`)
+    let page = extractPage(await resp.json())
+    if (!page) throw new Error('UserOriginalsTimeline missing timeline')
+    lruSet(pageCache, key, page)
+    return {page, fromNetwork: true}
+  }
+
+  async function collect(fetchFn, origin, vars, kind, requestHeaders, seen, firstPage) {
+    let minItems = (firstPage ? MIN_ITEMS_FIRST : MIN_ITEMS_NEXT)[kind] || 6
+    let items = []
+    let pin = null
+    let cursor = vars.cursor || null
+    let netPages = 0
+    let totalPages = 0
+    let scannedTweets = 0
+
+    while (totalPages < MAX_TOTAL_PAGES) {
+      let cached = getCachedPage(`${accountKey(vars)}|${cursor || ''}`)
+      if (!cached) {
+        if (items.length >= minItems || netPages >= MAX_NET_PAGES) break
+        if (!items.length && scannedTweets >= EMPTY_SCAN_TWEET_CAP) break
+      }
+      let {page, fromNetwork} = await fetchOriginalsPage(fetchFn, origin, vars, cursor, requestHeaders)
+      if (fromNetwork) netPages++
+      totalPages++
+      scannedTweets += page.tweetCount
+
+      if (page.pin && matchesKind(page.pin, kind)) pin = page.pin
+      for (let e of page.entries) {
+        if (!matchesKind(e, kind)) continue
+        let id = tweetId(e)
+        if (!seen.has(id)) {
+          seen.add(id)
+          items.push(e)
+        }
+      }
+
+      let next = page.bottom
+      if (!next || next == cursor) {
+        cursor = null
+        break
+      }
+      cursor = next
+      if (items.length >= minItems && !getCachedPage(`${accountKey(vars)}|${cursor}`)) break
+    }
+
+    // Stop paginating on photo-only / sparse accounts when several pages yield nothing.
+    if (!items.length && cursor && (netPages >= MAX_NET_PAGES || scannedTweets >= EMPTY_SCAN_TWEET_CAP)) {
+      cursor = null
+    }
+
+    // Place the pinned post in chronological order on the matching page (or last page).
+    items.sort(byNewest)
+    if (pin && !seen.has(tweetId(pin))) {
+      let oldest = items.at(-1)
+      if (!cursor || (oldest && tweetBigInt(pin) >= tweetBigInt(oldest))) {
+        seen.add(tweetId(pin))
+        items.push(pin)
+        items.sort(byNewest)
+      }
+    }
+
+    return {items, bottom: cursor}
+  }
+
+  function toGridItem(entry, moduleId) {
+    let content = structuredClone(entry?.content?.content || {})
+    content.display_type = 'MediaGrid'
+    // Real grid items are plain Tweets; age-gated posts arrive wrapped in
+    // TweetWithVisibilityResults, which xweb's grid renderer skips.
+    let results = content.tweet_results
+    let result = results?.result
+    if (result?.__typename == 'TweetWithVisibilityResults' && result.tweet) {
+      results.result = {...result.tweet, __isTweetResult: 'Tweet'}
+    }
+    return {
+      entry_id: `${moduleId}-${entry.entry_id}`,
+      item: {__typename: 'TimelineTimelineItem', content},
+    }
+  }
+
+  function splice(templateJson, items, bottom, kind, firstPage) {
+    let data = JSON.parse(templateJson)
+    let timeline = findTimeline(data)
+    if (!timeline) return data
+    let instructions = timeline.instructions
+    let add = instructions.find(i => Array.isArray(i.entries))
+    if (!add) {
+      add = {__typename: 'TimelineAddEntries', entries: []}
+      instructions.push(add)
+    }
+    let old = add.entries
+    let top = old.find(e => isCursor(e) && cursorType(e) == 'Top')
+    let oldBottom = old.find(e => isCursor(e) && cursorType(e) == 'Bottom')
+    let grid = GRIDS[kind]
+
+    if (!grid) {
+      add.entries = [...(top ? [top] : []), ...items]
+    } else if (firstPage) {
+      add.entries = [...(top ? [top] : []), {
+        content: {
+          __typename: 'TimelineTimelineModule',
+          client_event_info: {component: grid.component},
+          display_type: 'VerticalGrid',
+          items: items.map(e => toGridItem(e, grid.id)),
+        },
+        entry_id: grid.id,
+        sort_index: items[0]?.sort_index || top?.sort_index || '1',
+      }]
+    } else {
+      add.entries = top ? [top] : []
+      if (items.length) {
+        instructions.splice(instructions.indexOf(add), 0, {
+          __typename: 'TimelineAddToModule',
+          module_entry_id: grid.id,
+          module_items: items.map(e => toGridItem(e, grid.id)),
+        })
+      }
+    }
+
+    if (bottom) {
+      let last = items.at(-1)?.sort_index
+      let base = /^\d+$/.test(last || '') ? BigInt(last) : 1n
+      let sortIndex = String(base > 0n ? base - 1n : 0n)
+      let entry = oldBottom
+        ? structuredClone(oldBottom)
+        : {content: {__typename: 'TimelineTimelineCursor', cursor_type: 'Bottom'}}
+      entry.content.value = bottom
+      entry.entry_id = `cursor-bottom-${sortIndex}`
+      entry.sort_index = sortIndex
+      add.entries.push(entry)
+      rememberCursor(bottom)
+    }
+
+    timeline.instructions = instructions.filter(i => {
+      // Later pages reuse page 1's empty template; drop ClearCache/Terminate so the grid isn't wiped.
+      if (!firstPage) return i.__typename == 'TimelineAddEntries' || i.__typename == 'TimelineAddToModule'
+      // Page 1 of an empty timeline is marked terminated; drop that when we have more pages.
+      return !(bottom && i.__typename == 'TimelineTerminateTimeline' && i.direction != 'Top')
+    })
+    return data
+  }
+
+  return {
+    /** Passively learn the query ID and cache Posts-tab pages (0 extra requests). */
+    captureOriginals(url, data) {
+      let match = ORIGINALS_RE.exec(url)
+      if (!match) return
+      originalsQueryId = match[1]
+      let parsed = parseGraphqlUrl(url)
+      if (!parsed || parsed.vars.sortByMostLiked) return
+      let acct = accountKey(parsed.vars)
+      if (!acct) return
+      let page = extractPage(data)
+      if (page) lruSet(pageCache, `${acct}|${parsed.vars.cursor || ''}`, page)
+    },
+
+    /** Skip calling X's empty Media endpoint when paginating with a cursor we issued. */
+    interceptCursor(url, requestHeaders, fetchFn) {
+      let match = MEDIA_RE.exec(url)
+      if (!match) return null
+      let parsed = parseGraphqlUrl(url)
+      if (!parsed?.vars.cursor || !ourCursors.has(parsed.vars.cursor)) return null
+      let [, queryName, kind] = match
+      let tkey = `${accountKey(parsed.vars)}|${queryName}`
+      let template = templates.get(tkey)
+      if (!template) return null
+
+      return (async () => {
+        let seen = shown.get(tkey) || new Set()
+        if (!shown.has(tkey)) lruSet(shown, tkey, seen)
+        let data
+        try {
+          let got = await collect(fetchFn, parsed.origin, parsed.vars, kind, requestHeaders, seen, false)
+          if (!enabled || !settings.unblurSensitiveContent) {
+            data = splice(template, [], null, kind, false)
+          } else {
+            data = splice(template, got.items, got.bottom, kind, false)
+            unblurXwebData(data)
+            log(`media fallback: filled ${got.items.length} more ${kind.toLowerCase()} post(s)`)
+          }
+        } catch (error) {
+          warn('media fallback: pagination failed', error)
+          data = splice(template, [], null, kind, false)
+        }
+        let resp = new Response(JSON.stringify(data), {
+          status: 200,
+          statusText: 'OK',
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        })
+        Object.defineProperty(resp, 'url', {value: url})
+        return resp
+      })()
+    },
+
+    /** If a Media timeline response came back empty, fill it from UserOriginalsTimeline. */
+    async fillEmptyMedia(url, data, requestHeaders, fetchFn) {
+      let match = MEDIA_RE.exec(url)
+      if (!match) return null
+      let parsed = parseGraphqlUrl(url)
+      if (!parsed?.vars.screenName || parsed.vars.cursor) return null
+      let [, queryName, kind] = match
+      let tkey = `${accountKey(parsed.vars)}|${queryName}`
+      fetchedTimelines.add(tkey)
+      let timeline = findTimeline(data)
+      if (!timeline || entriesOf(timeline).some(e => !isCursor(e))) return null
+
+      let template = JSON.stringify(data)
+      lruSet(templates, tkey, template)
+      let seen = new Set()
+      lruSet(shown, tkey, seen)
+
+      try {
+        let got = await collect(fetchFn, parsed.origin, parsed.vars, kind, requestHeaders, seen, true)
+        if (!enabled || !settings.unblurSensitiveContent) return null
+        if (!got.items.length && !got.bottom) return null
+        log(`media fallback: ${queryName} was empty, filled ${got.items.length} post(s)`)
+        return splice(template, got.items, got.bottom, kind, true)
+      } catch (error) {
+        warn('media fallback: failed', error)
+        return null
+      }
+    },
+
+    /**
+     * On a full page load or refresh of /<user>/media (or ?filter=photo), xweb
+     * hydrates the empty Media timeline from SSR without calling fetch(). Watch
+     * until Relay mounts the empty SSR query, then trigger a single network-only
+     * refetch so patchXwebResponse + fillEmptyMedia can populate it normally.
+     */
+    observeEmptySsrMedia() {
+      if (!enabled || !settings.unblurSensitiveContent) return
+      function check() {
+        if (!enabled || !settings.unblurSensitiveContent) return true
+        let $main = document.querySelector('main')
+        if (!$main) return false
+        let fiberKey = Object.keys($main).find(k => k.startsWith('__reactFiber$'))
+        if (!fiberKey) return false
+
+        let mediaFiber = null
+        let stack = [$main[fiberKey]]
+        let visited = new Set()
+        while (stack.length) {
+          let node = stack.pop()
+          if (!node || visited.has(node)) continue
+          visited.add(node)
+          let qRef = node.memoizedProps?.queryRef
+          if (qRef && typeof qRef.name == 'string' && MEDIA_QUERY_RE.test(qRef.name)) {
+            mediaFiber = node
+            break
+          }
+          if (node.sibling) stack.push(node.sibling)
+          if (node.child) stack.push(node.child)
+        }
+        if (!mediaFiber) return false
+
+        let qRef = mediaFiber.memoizedProps.queryRef
+        let screenName = accountKey(qRef.variables)
+        if (!screenName) return false
+        let tkey = `${screenName}|${qRef.name}`
+        if (fetchedTimelines.has(tkey) || ssrRefetched.has(tkey)) return true
+
+        let source = qRef.environment?.getStore?.()?.getSource?.()?.toJSON?.()
+        if (!source) return false
+        let prefix = `urt:server:TimelineTimelineEntry:${qRef.name}{`
+        let needle = `"screenname":"${screenName}"`
+        let entryKeys = Object.keys(source).filter(
+          k => k.startsWith(prefix) && k.toLowerCase().includes(needle),
+        )
+        if (!entryKeys.length) return false
+        if (entryKeys.some(k => !/:cursor-(?:top|bottom)-/i.test(k))) return true
+
+        for (let f = mediaFiber.return, steps = 0; f && steps < 10; f = f.return, steps++) {
+          for (let h = f.memoizedState, hi = 0; h && hi < 10; h = h.next, hi++) {
+            let state = h.memoizedState
+            if (state && typeof state == 'object' &&
+                'fetchKey' in state && 'fetchPolicy' in state &&
+                typeof h.queue?.dispatch == 'function') {
+              ssrRefetched.add(tkey)
+              if (state.fetchKey) return true
+              log(`media fallback: refetching empty SSR ${qRef.name} for @${screenName}`)
+              h.queue.dispatch({...state, fetchKey: 1, fetchPolicy: 'network-only'})
+              return true
+            }
+          }
+        }
+        return false
+      }
+
+      if (check()) return
+      observeElement(document.body, (_, observer) => {
+        if (check()) observer.disconnect()
+      }, {
+        name: 'empty SSR media timeline',
+        observers: pageObservers,
+      }, {
+        childList: true,
+        subtree: true,
+      })
+    },
+  }
+})()
+//#endregion
+
 /**
  * @param {Response} response
  * @param {string} url
  * @param {HeadersInit} [requestHeaders]
+ * @param {typeof globalThis.fetch} [fetch]
  */
-async function patchXwebResponse(response, url, requestHeaders) {
+async function patchXwebResponse(response, url, requestHeaders, fetch = globalThis.fetch) {
   if (!response.ok) return response
   let brand = settings.revertXBranding &&
     /^https:\/\/api\.x\.com\/graphql\/[^/?]+\/(?:HomeTimeline|HomeLatestTimelineQuery)(?:\?|$)/.test(url)
@@ -14669,40 +15203,17 @@ async function patchXwebResponse(response, url, requestHeaders) {
     brand = brand && settings.revertXBranding
     if (!brand && !unblur) return response
 
-    let changed = false
-    // Unblur sensitive content
-    let data = JSON.parse(text, (key, value) => {
-      if (!unblur) return value
-      // Show profiles flagged as sensitve
-      if (value?.__typename == 'User' &&
-          (value.profile_metadata?.profile_interstitial_type == 'sensitive_media' ||
-           value.profile_metadata?.profile_interstitial_type == 'offensive_profile_content')) {
-        value.profile_metadata.profile_interstitial_type = null
+    let data = JSON.parse(text)
+    let changed = unblur && unblurXwebData(data)
+    if (unblur) {
+      xwebMediaFallback.captureOriginals(url, data)
+      let filled = await xwebMediaFallback.fillEmptyMedia(url, data, requestHeaders, fetch)
+      if (filled) {
+        data = filled
+        unblurXwebData(data)
         changed = true
       }
-      // Remove blur overlays
-      if (value?.__typename == 'TweetWithVisibilityResults' &&
-          value.media_visibility_results?.blurred_image_interstitial != null) {
-        value.media_visibility_results.blurred_image_interstitial = null
-        changed = true
-      }
-      // Show sensitive Tweets
-      let tweet = value?.__typename == 'TweetWithVisibilityResults' ? value.tweet :
-        value?.__typename == 'Tweet' ? value : null
-      if (tweet?.legacy?.possibly_sensitive === true) {
-        tweet.legacy.possibly_sensitive = false
-        changed = true
-      }
-      if (Array.isArray(tweet?.media_entities2)) {
-        for (let media of tweet.media_entities2) {
-          if (media?.sensitive_media_warning != null) {
-            media.sensitive_media_warning = null
-            changed = true
-          }
-        }
-      }
-      return value
-    })
+    }
     // Replace "Posted" with "Tweeted" in Home timeline
     if (brand) {
       let timeline = data?.data?.home_timeline || data?.data?.home
@@ -14761,6 +15272,10 @@ function onSettingsChanged(changedSettings = new Set()) {
   if (changedSettings.has('sortReplies')) {
     userSortedReplies = false
     requestedReplySort = ''
+  }
+  if (changedSettings.has('unblurSensitiveContent') && settings.unblurSensitiveContent &&
+      currentPageType == 'Profile' && /^\/[^/]+\/media\/?$/i.test(currentPagePath)) {
+    xwebMediaFallback.observeEmptySsrMedia()
   }
   if (changedSettings.has('disableVideoLooping')) configureVideoLooping()
   if (changedSettings.has('hideNotifications')) configureTitleSetter()
@@ -14833,6 +15348,10 @@ return function init() {
     },
     patchBody: patchFollowingBody,
     patchResponse: patchXwebResponse,
+    interceptRequest(method, url, headers, fetch) {
+      if (method != 'GET' || !settings.unblurSensitiveContent) return null
+      return xwebMediaFallback.interceptCursor(url, headers, fetch)
+    },
   })
   setupConfig({main, onSettingsChanged, onDisabled, onDebugChanged})
 }
