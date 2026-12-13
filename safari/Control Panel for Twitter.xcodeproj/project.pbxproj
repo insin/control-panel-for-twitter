@@ -113,6 +113,8 @@
 		FBF5C9AA3068C9FD001B1C15 /* toolbar-icon48.png in CopyFiles */ = {isa = PBXBuildFile; fileRef = FBF5C95F3068C7E0001B1C15 /* toolbar-icon48.png */; };
 		FBF5C9AB3068C9FD001B1C15 /* toolbar-icon72.png in CopyFiles */ = {isa = PBXBuildFile; fileRef = FBF5C9603068C7E0001B1C15 /* toolbar-icon72.png */; };
 		FE1AFC6D85A56D1A4E466EB5 /* options-base.css in Copy Shared Runtime */ = {isa = PBXBuildFile; fileRef = 7D8F13C653E60E8A361D9F6A /* options-base.css */; };
+		110AD530A84A4803A4099766 /* options-theme.js in Copy Shared Runtime */ = {isa = PBXBuildFile; fileRef = 9999C837DF894DA1AA559546 /* options-theme.js */; };
+		90AFA92C80964A5C8CB95003 /* options-theme.js in Copy Shared Runtime */ = {isa = PBXBuildFile; fileRef = 9999C837DF894DA1AA559546 /* options-theme.js */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -139,6 +141,7 @@
 			dstPath = shared;
 			dstSubfolderSpec = 7;
 			files = (
+				110AD530A84A4803A4099766 /* options-theme.js in Copy Shared Runtime */,
 				F5A51170A5F55A22EFCE02C4 /* settings-schema.js in Copy Shared Runtime */,
 				0490F5BBB8AD648A57E8844C /* settings-migrations.js in Copy Shared Runtime */,
 				17473A59D03356BFC5D8F97B /* background.js in Copy Shared Runtime */,
@@ -165,6 +168,7 @@
 			dstPath = shared;
 			dstSubfolderSpec = 7;
 			files = (
+				90AFA92C80964A5C8CB95003 /* options-theme.js in Copy Shared Runtime */,
 				1B8675221ABD9455D429D69B /* settings-schema.js in Copy Shared Runtime */,
 				FE9AB82D6180CC17F858AC2C /* settings-migrations.js in Copy Shared Runtime */,
 				947D0C356391A6F4FB1BFD69 /* background.js in Copy Shared Runtime */,
@@ -320,6 +324,7 @@
 		FBF5C95E3068C7E0001B1C15 /* toolbar-icon38.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "toolbar-icon38.png"; sourceTree = "<group>"; };
 		FBF5C95F3068C7E0001B1C15 /* toolbar-icon48.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "toolbar-icon48.png"; sourceTree = "<group>"; };
 		FBF5C9603068C7E0001B1C15 /* toolbar-icon72.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "toolbar-icon72.png"; sourceTree = "<group>"; };
+		9999C837DF894DA1AA559546 /* options-theme.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "options-theme.js"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -371,6 +376,7 @@
 				C4321B471ECC2DA5AB210BA8 /* settings.js */,
 				7D8F13C653E60E8A361D9F6A /* options-base.css */,
 				D1482EFA4A9CAC1947D7BF6D /* options-components.js */,
+				9999C837DF894DA1AA559546 /* options-theme.js */,
 				A72CF5CC6CAAFDA4D4C7939C /* settings-transfer.js */,
 				9CF1198D8B7C69C538CD9FA9 /* settings-transfer-controller.js */,
 			);
