@@ -35,6 +35,7 @@ module.exports = {
     '!shared/feature-search-controller.js',
     '!shared/options-base.css',
     '!shared/options-components.js',
+    '!shared/options-theme.js',
     '!shared/settings-background.js',
     '!shared/settings-migrations.js',
     '!shared/settings-schema.js',

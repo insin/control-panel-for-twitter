@@ -1,4 +1,5 @@
 import { createFeatureSearchController } from './shared/feature-search-controller.js'
+import { detectBrowser, resolveOptionsStyle } from './shared/options-theme.js'
 import {
   get,
   OPEN_APP_MESSAGE,
@@ -21,27 +22,16 @@ document.getElementById('version').textContent = `v${chrome.runtime.getManifest(
 const isBrowserAction = $body.classList.contains('browserAction')
 
 //#region Theme hooks
-/** @type {'chrome' | 'edge' | 'firefox' | 'ios' | 'mac'} */
-const browser = (() => {
-  const ua = navigator.userAgent.toLowerCase()
-  if (ua.includes('firefox')) return 'firefox'
-  else if (ua.includes('edg/')) return 'edge'
-  else if (ua.includes('safari') && !ua.includes('chrome'))
-    return ua.includes('iphone') || ua.includes('ipad') ? 'ios' : 'mac'
-  return 'chrome'
-})()
-/** @type {typeof browser | 'legacy'} */
+const browser = detectBrowser()
+/** @type {import('./shared/options-theme').OptionsStyle} */
 let theme = browser
 $body.classList.add(`browser-${browser}`, theme)
 
 function updateOptionsStyle() {
-  const selected = config.optionsStyle
-  const next = ['chrome', 'edge', 'firefox', 'ios', 'mac', 'legacy'].includes(selected)
-    ? selected
-    : browser
+  const next = resolveOptionsStyle(config.optionsStyle, browser)
   if (next == theme) return
   $body.classList.remove(theme)
-  theme = /** @type {typeof theme} */ (next)
+  theme = next
   $body.classList.add(theme)
 }
 //#endregion
