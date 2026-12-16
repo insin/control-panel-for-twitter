@@ -4084,6 +4084,92 @@ function getThemeTokenRules(selector, tokens) {
 //#endregion
 
 //#region Requests
+/**
+ * Remove the interstitial X uses to gate media behind its mobile-only age
+ * verification flow. It's only acted on when it has an interstitial_action,
+ * which is when the media viewer shows an age verification prompt instead of
+ * the media. Older builds gated this flow with the
+ * rweb_age_assurance_flow_enabled feature switch, which the current clients no
+ * longer send.
+ * @param {any} value a parsed response object
+ * @returns {boolean} true if an interstitial was removed
+ */
+function patchAgeVerificationInterstitial(value) {
+  let interstitial = value?.media_visibility_results?.blurred_image_interstitial
+  if (interstitial?.interstitial_action == null) return false
+  value.media_visibility_results.blurred_image_interstitial = null
+  return true
+}
+
+/**
+ * @param {string} text
+ * @returns {string} JSON with age verification interstitials removed, or the
+ *   original text if there was nothing to remove
+ */
+function patchAgeVerificationResponseText(text) {
+  if (!settings.bypassAgeVerification || !text.includes('blurred_image_interstitial')) return text
+  try {
+    let changed = false
+    let data = JSON.parse(text, (key, value) => {
+      if (patchAgeVerificationInterstitial(value)) changed = true
+      return value
+    })
+    return changed ? JSON.stringify(data) : text
+  } catch (e) {
+    error('bypassAgeVerification: error patching response', e)
+    return text
+  }
+}
+
+/**
+ * Patch an XHR's responseText when it completes, so responses X reads
+ * synchronously from readyState handlers can be patched.
+ * @param {XMLHttpRequest} xhr
+ * @param {(text: string) => string} patchText
+ */
+function patchXhrResponseText(xhr, patchText) {
+  let descriptor = Object.getOwnPropertyDescriptor(XMLHttpRequest.prototype, 'responseText')
+  if (typeof descriptor?.get != 'function') return
+  let patched = null
+  try {
+    Object.defineProperty(xhr, 'responseText', {
+      configurable: true,
+      enumerable: descriptor.enumerable,
+      get() {
+        let text = descriptor.get.call(xhr)
+        if (xhr.readyState != 4 || !enabled || !settings) return text
+        if (patched == null) {
+          try {
+            // Only JSON bodies can contain an interstitial - anything else gets passed through
+            let json = /\bapplication\/json\b/i.test(xhr.getResponseHeader('content-type') || '')
+            patched = json ? patchText(text) ?? text : text
+          } catch (e) {
+            error('error patching XHR response', e)
+            patched = text
+          }
+        }
+        return patched
+      },
+    })
+  } catch (e) {
+    // Never let this break the site's own requests - leaving the native getter in place just
+    // means this response isn't patched
+    error('bypassAgeVerification: could not patch XHR responseText', e)
+  }
+}
+
+/**
+ * Matches on the path only - the API host has moved between x.com, api.x.com and
+ * twitter.com over time, and X only serves GraphQL from its own origins anyway.
+ * @param {string} url
+ */
+function isGraphqlApiRequest(url) {
+  try {
+    let request = new URL(url, location.origin)
+    return /^\/(?:i\/api\/)?graphql\/[^/]+\/[^/]+$/.test(request.pathname)
+  } catch { return false }
+}
+
 const getAccountLocation = (() => {
   let cache = new Map()
   /**
@@ -4282,9 +4368,10 @@ function patchFollowingUrl(url) {
  *   shouldPatchBody: (method: string, url: string) => boolean
  *   patchBody: (body: string) => string
  *   patchResponse?: (response: Response, url: string, headers?: HeadersInit) => Response | Promise<Response>
+ *   patchResponseText?: (text: string) => string
  * }} patches
  */
-function patchRequests({patchUrl, shouldPatchBody, patchBody, patchResponse}) {
+function patchRequests({patchUrl, shouldPatchBody, patchBody, patchResponse, patchResponseText}) {
   if (typeof XMLHttpRequest != 'undefined') {
     let open = XMLHttpRequest.prototype.open
     let send = XMLHttpRequest.prototype.send
@@ -4296,6 +4383,8 @@ function patchRequests({patchUrl, shouldPatchBody, patchBody, patchResponse}) {
       if (enabled && settings) {
         let patched = patchUrl(method, url)
         if (patched != url) args[1] = patched
+        // X reads rweb API responses synchronously, so patch responseText in place
+        if (patchResponseText && isGraphqlApiRequest(url)) patchXhrResponseText(this, patchResponseText)
       }
       return open.apply(this, args)
     }
@@ -7090,6 +7179,9 @@ const configureFeatureFlags = (() => {
 
     isTrue = featureSwitches.isTrue
     featureSwitches.isTrue = (flag) => {
+      // Older rweb builds gate media in an age verification flow with this switch - current
+      // builds no longer send it and mark age-restricted media in the response itself, which
+      // is removed by patchAgeVerificationResponseText()
       if (settings.bypassAgeVerification && flag == 'rweb_age_assurance_flow_enabled') return false
       if (settings.disableUsSportFeatures && [
         'responsive_web_mlb_enabled',
@@ -10601,6 +10693,7 @@ function configureRequestPatches() {
       return method == 'POST' && settings.defaultFollowingToRecent && !userSortedFollowing && isFollowingTimelineRequest(url)
     },
     patchBody: patchFollowingBody,
+    patchResponseText: patchAgeVerificationResponseText,
   })
 }
 //#endregion
@@ -14655,25 +14748,35 @@ async function patchXwebResponse(response, url, requestHeaders) {
   if (!response.ok) return response
   let brand = settings.revertXBranding &&
     /^https:\/\/api\.x\.com\/graphql\/[^/?]+\/(?:HomeTimeline|HomeLatestTimelineQuery)(?:\?|$)/.test(url)
-  let unblur = settings.unblurSensitiveContent &&
+  let graphqlResponse =
     /^https:\/\/api\.x\.com\/graphql\/[^/?]+\/[^/?]+(?:\?|$)/.test(url) &&
     /\bapplication\/json\b/i.test(response.headers.get('content-type') || '')
-  if (!brand && !unblur) return response
+  let age = settings.bypassAgeVerification && graphqlResponse
+  let unblur = settings.unblurSensitiveContent && graphqlResponse
+  if (!brand && !age && !unblur) return response
   try {
     let language = (new Headers(requestHeaders).get('x-twitter-client-language') || lang || 'en').toLowerCase()
     if (language == 'en-ss' || language == 'en-xx') brand = false
-    if (!brand && !unblur) return response
+    if (!brand && !age && !unblur) return response
 
     let text = await response.clone().text()
     if (!enabled) return response
 
+    age = age && settings.bypassAgeVerification
     unblur = unblur && settings.unblurSensitiveContent
     brand = brand && settings.revertXBranding
-    if (!brand && !unblur) return response
+    if (!brand && !age && !unblur) return response
+
+    // Avoid parsing responses which can't contain an age verification interstitial
+    if (age && !text.includes('blurred_image_interstitial')) {
+      age = false
+      if (!brand && !unblur) return response
+    }
 
     let changed = false
     // Unblur sensitive content
     let data = JSON.parse(text, (key, value) => {
+      if (age && patchAgeVerificationInterstitial(value)) changed = true
       if (!unblur) return value
       // Show profiles flagged as sensitve
       if (value?.__typename == 'User' &&
@@ -14835,6 +14938,9 @@ return function init() {
     },
     patchBody: patchFollowingBody,
     patchResponse: patchXwebResponse,
+    // X's API client turns XHR responses into Response objects, so requests which don't use
+    // fetch() directly also need their responseText patched
+    patchResponseText: patchAgeVerificationResponseText,
   })
   setupConfig({main, onSettingsChanged, onDisabled, onDebugChanged})
 }
