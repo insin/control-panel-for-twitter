@@ -13378,10 +13378,20 @@ function getTimelineItemContent($item) {
  */
 function getTimelineItemType($item, conversation = currentPageType == 'Tweet') {
   $item = getTimelineItemContent($item)
-  // Suggested-user modules combine profile cards with a heading or connect-people footer
   if ($item.querySelector(':scope > [data-href]:not(:has(article)) .x-avatar') &&
       ($item.querySelector(':scope > a:is([href="/i/connect_people"], [href^="/i/connect_people?"])') ||
        $item.querySelector(':scope > div:not([data-href]) h2'))) return 'WHO_TO_FOLLOW'
+  if (currentPageType == 'Notifications') {
+    let $summary = $item.querySelector(':scope > article[aria-labelledby]')
+    let $icon = $summary?.querySelector(':scope > div > div > [data-icon]')
+    let icon = $icon?.getAttribute('data-icon')
+    if (icon == 'icon-person-fill') return 'NOTIFICATION_FOLLOW'
+    if (icon == 'icon-lists-fill') return 'NOTIFICATION_LIST'
+    if (icon == 'icon-repost-fill') return 'NOTIFICATION_RETWEET'
+    if (icon == 'icon-heart-fill') return 'NOTIFICATION_LIKE'
+    if (icon == 'icon-notifications-recommendation-color') return 'NOTIFICATION_RECOMMENDATION'
+    if ($summary) return 'UNKNOWN'
+  }
   if (conversation && $item.matches(FOCUSED_TWEET_SELECTOR)) return 'FOCUSED_TWEET'
   if (conversation && $item.children.length > 1 &&
       $item.children[0].querySelector('h2') && !$item.children[0].querySelector('article') &&
@@ -13392,14 +13402,6 @@ function getTimelineItemType($item, conversation = currentPageType == 'Tweet') {
   if (conversation && !$item.hasAttribute('data-href') && $item.children.length > 0) {
     let replyType = getTweetType($item.children[0])
     if (replyType != null) return $item.children.length > 1 ? 'THREAD' : replyType
-  }
-  if (currentPageType == 'Notifications') {
-    // Notification summaries put the event icon before the actors and preview
-    let icon = $item.querySelector('[data-icon]')?.getAttribute('data-icon')
-    if (icon == 'icon-person-fill') return 'NOTIFICATION_FOLLOW'
-    if (icon == 'icon-repost-fill') return 'NOTIFICATION_RETWEET'
-    if (icon == 'icon-heart-fill') return 'NOTIFICATION_LIKE'
-    if (icon == 'icon-sparkles') return 'NOTIFICATION_RECOMMENDATION'
   }
   if ($item.children.length > 1 &&
       Array.from($item.children).every($tweet => ['TWEET', 'QUOTE_TWEET'].includes(getTweetType($tweet)))) {
