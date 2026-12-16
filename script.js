@@ -12582,6 +12582,10 @@ const configureCss = (() => {
     if (settings.defaultToFollowing && settings.hideForYouTimeline) {
       hideCssSelectors.push('body.HomeTimeline header[data-page-header] [role="tab"][data-pinned-timeline="for-you"]')
     }
+    if (settings.disableUsSportFeatures) {
+      // Sport tabs have no identifier, but the icon has a name like nhl-channel-icon.[hash].png
+      hideCssSelectors.push('body.HomeTimeline header[data-page-header] [role="tab"]:has(img[src*="-channel-icon."])')
+    }
     if (settings.hideEditImage) {
       let editProfile = '[role="dialog"][data-slot="xds-modal-surface"]:has([data-edit-profile-bar])'
       hideCssSelectors.push(
