@@ -10655,7 +10655,7 @@ const COMPOSER_SUBMIT_BUTTON_SELECTOR = `${COMPOSER_SELECTOR} button.bg-btn-prim
 const COMPOSER_TOOLBAR_SELECTOR = `${COMPOSER_SELECTOR} div:has(> [data-truncated-list], > ${CAROUSEL_SELECTOR})`
 const COMPOSE_BUTTON_SELECTOR = ':is(#sidebar-compose-post, button[data-compose-fab="true"])'
 const COMPOSE_ICON_SELECTOR = `${COMPOSE_BUTTON_SELECTOR} svg:is([data-icon="icon-edit-plus"], [data-icon="icon-new-chat"])`
-const DESKTOP_NAV_CONTAINER_SELECTOR = 'body > div > div.hidden[class~="sm:block"]'
+const DESKTOP_NAV_CONTAINER_SELECTOR = '[data-app-frame-nav]'
 const DESKTOP_NAV_SELECTOR = 'nav:has(> a[href="/home"])'
 const EMBED_ACCENT_TOKENS = ['--x-fg-brand', '--x-fg-on-brand', '--x-btn-brand', '--x-btn-brand-hover', '--x-btn-brand-pressed']
 const FOCUSED_TWEET_SELECTOR = ':is([data-navigation-stop][tabindex="-1"], [data-cpft-focused-tweet]):has(> article)'
@@ -11370,7 +11370,7 @@ const configureBranding = (() => {
   function observeDesktopSidebar() {
     let $container = document.querySelector(DESKTOP_NAV_CONTAINER_SELECTOR)
     if (!$container) return
-    // The sm:block wrapper survives sidebar hydration
+
     observeElement($container, configureBranding, {
       name: desktopSidebarObserverName,
       observers: globalObservers,
@@ -12564,7 +12564,7 @@ const configureCss = (() => {
       hideCssSelectors.push(`${navItems}[href$="/communities"]`)
     }
     if (settings.hideComposeTweet) {
-      hideCssSelectors.push(desktop ? '#sidebar-compose-post' : 'body > div > div > button[data-compose-fab="true"]')
+      hideCssSelectors.push(desktop ? '#sidebar-compose-post' : 'button[data-compose-fab="true"]')
     }
     if (settings.hideConnectNav) {
       hideCssSelectors.push(`${navItems}[href="/i/connect_people"]`)
@@ -12573,11 +12573,14 @@ const configureCss = (() => {
       hideCssSelectors.push(`${navItems}[href="/i/jf/creators/studio"]`)
     }
     if (desktop && settings.hideExploreNav) {
-      // Resize can empty the sidebar, and navigation can remove it
-      let sidebar = settings.hideExploreNavWithSidebar
-        ? `body${settings.fullWidthContent ? `:not(${fullWidthPages})` : ''}:has(> div > div > main + aside > *) `
-        : ''
-      hideCssSelectors.push(`${sidebar}${navItems}[href="/explore"]`)
+      if (settings.hideExploreNavWithSidebar) {
+        let sidebar = `body${settings.fullWidthContent ? `:not(${fullWidthPages})` : ''} [data-app-frame]:has(main + aside > *)`
+        cssRules.push(`
+          @media (min-width: 1024px) {
+            ${sidebar} ${navItems}[href="/explore"] { display: none !important; }
+          }
+        `)
+      } else hideCssSelectors.push(`${navItems}[href="/explore"]`)
     }
     if (settings.defaultToFollowing && settings.hideForYouTimeline) {
       hideCssSelectors.push('body.HomeTimeline header[data-page-header] [role="tab"][data-pinned-timeline="for-you"]')
