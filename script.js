@@ -13218,13 +13218,31 @@ function createIndividualTweetTimelineProcessor(tweetPath = currentPagePath) {
   let timelineId = ''
   let op = /^\/([a-zA-Z\d_]{1,20})\/status\//.exec(tweetPath)?.[1]?.toLowerCase()
   let classifications = new WeakMap()
-  let focusedTargets = []
+  let $observedCard = null
+  let focusedTargets = null
   let cleanupFocused = null
+  let focusedObserver = null
   function cleanup() {
+    focusedObserver?.disconnect()
+    focusedObserver = null
+    $observedCard = null
     cleanupFocused?.()
     cleanupFocused = null
-    focusedTargets = []
+    focusedTargets = null
   }
+
+  function updateFocused() {
+    let $article = $observedCard.querySelector(':scope > article')
+    if ($article && !$observedCard.matches(FOCUSED_TWEET_SELECTOR)) return cleanup()
+    let $time = getFocusedTweetTimestamp($observedCard, tweetPath)
+    let $actions = getFocusedTweetActions($observedCard)
+    if (focusedTargets && focusedTargets.$article == $article &&
+        focusedTargets.$time == $time && focusedTargets.$actions == $actions) return
+    cleanupFocused?.()
+    focusedTargets = {$article, $time, $actions}
+    cleanupFocused = $article ? tweakFocusedTweet($observedCard, tweetPath, readState) : null
+  }
+
   /** @type {Record<string, import("./types").TimelineItemType>} */
   let replyTypes = {
     '#icon-verified-premium-color': 'BLUE_REPLY',
@@ -13289,13 +13307,20 @@ function createIndividualTweetTimelineProcessor(tweetPath = currentPagePath) {
       processTweet($item, cached, $tweet, changed)
     }
 
-    let targets = $focused ? [$focused, $focused.querySelector(':scope > article'),
-      getFocusedTweetTimestamp($focused, tweetPath), getFocusedTweetActions($focused)] : []
-    if (targets.length != focusedTargets.length || targets.some(($target, i) => $target != focusedTargets[i])) {
-      cleanup()
-      focusedTargets = targets
-      if ($focused) cleanupFocused = tweakFocusedTweet($focused, tweetPath, readState)
+    // Keep watching the same card if replies arrive while its article is being replaced
+    if (!$focused && $observedCard && $items.some($item => $item.contains($observedCard))) {
+      $focused = $observedCard
     }
+    if ($focused != $observedCard) {
+      cleanup()
+      if ($focused) {
+        $observedCard = $focused
+        focusedObserver = observeElement($focused, () => {
+          if (enabled && $observedCard == $focused && $focused.isConnected && syncPageUrl()) updateFocused()
+        }, 'focused tweet content')
+      }
+    }
+    if ($focused) updateFocused()
     return {processed, cleanup}
 
     function processTweet($item, cached, $tweet, changed) {
@@ -14231,12 +14256,21 @@ function restoreFocusedTweetMetrics($focused, tweetPath, readState) {
   }
 }
 
-/** @param {Element} $focused
+/** @param {string} [tweetPath] */
+function focusedTweetTimestampSelector(tweetPath) {
+  let href = tweetPath
+    ? `:is([href=${JSON.stringify(tweetPath)}], [href=${JSON.stringify(tweetPath + '/history')}])`
+    : '[href*="/status/"]'
+  return `a${href}:not([aria-hidden="true"])`
+}
+
+/**
+ * @param {Element} $focused
  * @param {string} tweetPath
  */
 function getFocusedTweetTimestamp($focused, tweetPath) {
   let $article = $focused.querySelector(':scope > article')
-  return Array.from($focused.querySelectorAll(`a:is([href=${JSON.stringify(tweetPath)}], [href=${JSON.stringify(tweetPath + '/history')}]):not([aria-hidden="true"])`))
+  return Array.from($focused.querySelectorAll(focusedTweetTimestampSelector(tweetPath)))
     .find($link => $link.closest('article') == $article) || null
 }
 
@@ -14297,19 +14331,34 @@ function configureReplySort(tweetPath) {
 }
 
 /**
- * Apply focused tweaks to the loading card before it becomes a virtualized row.
+ * Apply focused Tweet tweaks until the timeline takes ownership of the card.
  * @param {Element} $container
  * @param {{tweetPath?: string, isCurrent: () => boolean}} options
  */
 function observeInitialFocusedTweet($container, {tweetPath, isCurrent}) {
   let waits = new Map()
   let $focused = null
+  let $timestamp = null
   let cleanup = () => {}
   let observer = observeElement($container, update, 'initial focused content')
   let binding = 0
-  let href = tweetPath ? `:is([href=${JSON.stringify(tweetPath)}], [href=${JSON.stringify(tweetPath + '/history')}])` : '[href*="/status/"]'
-  // The loading card has a timestamp, but is not yet a timeline row or a quote
-  let selector = `article a${href}:not([aria-hidden="true"], li[data-index] a, [data-slot="embedded-tweet-frame"] a, article article a)`
+  let selector = focusedTweetTimestampSelector(tweetPath)
+  let permalink = /^(\/[a-zA-Z\d_]{1,20}\/status\/\d+)(?:\/history)?\/?$/
+  let managedTimeline = ':is([id^="urt:"], [data-cpft-timeline])'
+
+  function isInitialTimestamp($time) {
+    if (!tweetPath && !permalink.test($time.getAttribute('href'))) return false
+    let $article = $time.closest('article')
+    if (!$article || $article.parentElement?.closest('article')) return false
+    if ($time.closest('[data-slot="embedded-tweet-frame"]')) return false
+    if (!$time.closest('li[data-index]')) return true
+    return !$time.closest(managedTimeline) && $article.parentElement?.matches(FOCUSED_TWEET_SELECTOR)
+  }
+
+  function findTimestamp() {
+    return Array.from($container.querySelectorAll(selector)).find(isInitialTimestamp) || null
+  }
+
   function disconnect() {
     binding++
     observer.disconnect()
@@ -14318,27 +14367,31 @@ function observeInitialFocusedTweet($container, {tweetPath, isCurrent}) {
     cleanup = () => {}
     $focused?.removeAttribute('data-cpft-focused-tweet')
     $focused = null
+    $timestamp = null
   }
   function update() {
     if (!enabled || !$container.isConnected || !isCurrent()) {
       disconnect()
       return
     }
-    if ($focused?.isConnected && $container.contains($focused) && !$focused.closest('li[data-index]')) {
+    if ($timestamp?.isConnected && $focused.contains($timestamp) && $container.contains($focused) &&
+        (!$focused.closest('li[data-index]') || !$focused.closest(managedTimeline))) {
       $focused.classList.toggle('HiddenTweet', Boolean(mutedWords && shouldMuteTweet($focused)))
       return
     }
     disconnect()
     let generation = binding
     function apply($time) {
-      if (!$time?.isConnected || generation != binding || !enabled || !isCurrent() || !$container.contains($time) || !$time.matches(selector)) return
-      let path = /^(\/[a-zA-Z\d_]{1,20}\/status\/\d+)(?:\/history)?\/?$/.exec($time.getAttribute('href'))?.[1]
+      if (!$time?.isConnected || generation != binding || !enabled || !isCurrent() || !$container.contains($time) ||
+          !$time.matches(selector) || !isInitialTimestamp($time)) return
+      let path = permalink.exec($time.getAttribute('href'))?.[1]
       let $card = $time.closest('article')?.parentElement
       if (!path || !$card) return
       $focused = $card
+      $timestamp = $time
       $focused.setAttribute('data-cpft-focused-tweet', '')
       $focused.classList.toggle('HiddenTweet', Boolean(mutedWords && shouldMuteTweet($focused)))
-      // Temporary loading-card observation ends when the timeline takes over
+      // Temporary observation ends when the timeline takes over
       observer.observe($container, {childList: true, subtree: true})
       let cleanupFocused = tweakFocusedTweet($focused, path, createConversationStateReader())
       let mediaGrid = settings.tweetMediaGrid ? createTweetMediaGrid($focused, path, {isCurrent}) : null
@@ -14349,11 +14402,11 @@ function observeInitialFocusedTweet($container, {tweetPath, isCurrent}) {
         cleanupFocused()
       }
     }
-    let $time = $container.querySelector(selector)
+    let $time = findTimestamp()
     if ($time) apply($time)
     else {
-      if ($container.querySelector(`li[data-index] ${FOCUSED_TWEET_SELECTOR}`)) return
-      getElement(selector, {context: /** @type {HTMLElement} */ ($container), name: 'initial focused timestamp', observers: waits}).then(apply)
+      if ($container.querySelector(`${managedTimeline} li[data-index] ${FOCUSED_TWEET_SELECTOR}`)) return
+      getElement(findTimestamp, {context: /** @type {HTMLElement} */ ($container), name: 'initial focused timestamp', observers: waits}).then(apply)
     }
   }
   update()
