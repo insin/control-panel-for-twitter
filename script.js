@@ -4277,25 +4277,548 @@ function patchFollowingUrl(url) {
 }
 
 /**
+ * Put the Tweets above the focused Tweet back in thread order.
+ * @param {any} data
+ * @param {string} focalTweetId
+ * @returns {boolean} `true` if any entries were moved
+ */
+function fixFocalTweetAncestorOrder(data, focalTweetId) {
+  let instructions = data?.data?.threaded_conversation_with_injections_v2?.instructions
+  if (!Array.isArray(instructions)) return false
+  let changed = false
+  let focalId = BigInt(focalTweetId)
+  for (let instruction of instructions) {
+    if ((instruction?.type ?? instruction?.__typename) != 'TimelineAddEntries' || !Array.isArray(instruction.entries)) continue
+    let entries = instruction.entries
+    let sortIndexKey = instruction.type ? 'sortIndex' : 'sort_index'
+    // Top-level Tweets older than the focused Tweet are the Tweets above it
+    /** @type {{index: number, id: bigint, inReplyTo?: string}[]} */
+    let chain = []
+    entries.forEach((entry, index) => {
+      let match = /^tweet-(\d+)$/.exec(entry?.entryId ?? entry?.entry_id)
+      if (!match) return
+      let id = BigInt(match[1])
+      if (id > focalId) return
+      let result = (entry.content?.itemContent ?? entry.content?.content)?.tweet_results?.result
+      let tweet = result?.__typename == 'TweetWithVisibilityResults' ? result.tweet : result
+      chain.push({index, id, inReplyTo: tweet?.reply_to_results?.rest_id ?? tweet?.legacy?.in_reply_to_status_id_str})
+    })
+    // Replies are newer than what they reply to, so ids give the thread order
+    chain.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+    if (chain.length < 2 || chain.some((tweet, i) => i > 0 && tweet.inReplyTo != null && tweet.inReplyTo != String(chain[i - 1].id))) continue
+    let chainEntries = chain.map(tweet => entries[tweet.index])
+    let positions = chain.map(tweet => tweet.index).sort((a, b) => a - b)
+    let sortIndexes = chainEntries
+      .map(entry => ({value: BigInt(entry[sortIndexKey]), sortIndex: entry[sortIndexKey]}))
+      .sort((a, b) => a.value < b.value ? 1 : a.value > b.value ? -1 : 0)
+      .map(({sortIndex}) => sortIndex)
+    chainEntries.forEach((entry, i) => {
+      if (entries[positions[i]] === entry && entry[sortIndexKey] == sortIndexes[i]) return
+      entry[sortIndexKey] = sortIndexes[i]
+      entries[positions[i]] = entry
+      changed = true
+    })
+  }
+  return changed
+}
+
+/** @param {string} url */
+function getFocalTweetId(url) {
+  if (!url.includes('/TweetDetail?')) return null
+  try {
+    let focalTweetId = JSON.parse(new URL(url, location.origin).searchParams.get('variables'))?.focalTweetId
+    return typeof focalTweetId == 'string' ? focalTweetId : null
+  } catch {
+    return null
+  }
+}
+
+/** @param {string} url */
+function isTweetDetailUrl(url) {
+  return getFocalTweetId(url) != null
+}
+
+/**
+ * @param {string} text
+ * @param {string} url
+ */
+function patchTweetDetailText(text, url) {
+  let focalTweetId = getFocalTweetId(url)
+  if (!focalTweetId) return text
+  let data = JSON.parse(text)
+  if (!fixFocalTweetAncestorOrder(data, focalTweetId)) return text
+  log('fixed order of Tweets above the focused Tweet')
+  return JSON.stringify(data)
+}
+
+/**
+ * @param {Element} $element
+ * @returns {boolean} `true` if x.com created the element or has taken it over
+ */
+function hasReactFiber($element) {
+  return Object.keys($element).some(key => key.startsWith('__reactFiber$'))
+}
+
+/**
+ * Top-level Tweets in a TweetDetail response, in the order x.com shows them.
+ * Deleted and other unavailable Tweets have no `restId`.
+ * @param {any} data
+ * @returns {{id: string, restId?: string, replyTo?: string}[]}
+ */
+function getConversationTweets(data) {
+  let entries = []
+  for (let instruction of data?.data?.threaded_conversation_with_injections_v2?.instructions ?? []) {
+    if (instruction?.__typename == 'TimelineAddEntries' && Array.isArray(instruction.entries)) entries.push(...instruction.entries)
+  }
+  return entries
+    .filter(entry => /^tweet-\d+$/.test(entry?.entry_id))
+    .map(entry => ({entry, sortIndex: BigInt(entry.sort_index)}))
+    .sort((a, b) => a.sortIndex < b.sortIndex ? 1 : a.sortIndex > b.sortIndex ? -1 : 0)
+    .map(({entry}) => {
+      let result = (entry.content?.itemContent ?? entry.content?.content)?.tweet_results?.result
+      let tweet = result?.__typename == 'TweetWithVisibilityResults' ? result.tweet : result
+      return {id: entry.entry_id.slice(6), restId: tweet?.rest_id, replyTo: tweet?.reply_to_results?.rest_id}
+    })
+}
+
+/**
+ * What x.com draws for a Tweet from the Tweets next to it: the lines between
+ * avatars and the divider below.
+ * @param {{id: string, restId?: string, replyTo?: string}[]} tweets
+ * @param {number} index
+ * @param {string} focalTweetId
+ */
+function getConversationPosition(tweets, index, focalTweetId) {
+  let tweet = tweets[index]
+  let repliesAbove = tweet.replyTo != null && tweet.replyTo == tweets[index - 1]?.restId
+  let repliedBelow = tweet.restId != null && tweets[index + 1]?.replyTo == tweet.restId
+  return {
+    // The focused Tweet always has a line up to the Tweet it replies to
+    above: repliesAbove || tweet.id == focalTweetId && tweet.replyTo != null,
+    below: repliedBelow,
+    divider: !repliedBelow,
+    // A crowded Tweet doesn't show a quoted Tweet's own quoted Tweet
+    crowded: repliedBelow || tweet.replyTo != null,
+  }
+}
+
+/**
+ * Tweets whose place or drawing differs between the order X sent and the fixed
+ * order, in the fixed order.
+ * @param {{id: string, restId?: string, replyTo?: string}[]} drawn
+ * @param {{id: string, restId?: string, replyTo?: string}[]} fixed
+ * @param {string} focalTweetId
+ */
+function getServerRenderedTweetChanges(drawn, fixed, focalTweetId) {
+  return fixed.map((tweet, index) => {
+    let drawnIndex = drawn.findIndex(drawnTweet => drawnTweet.id == tweet.id)
+    return {
+      tweet,
+      drawnIndex,
+      moved: drawnIndex != index,
+      drawnPosition: getConversationPosition(drawn, drawnIndex, focalTweetId),
+      position: getConversationPosition(fixed, index, focalTweetId),
+    }
+  }).filter(({moved, drawnPosition, position}) => moved || drawnPosition.above != position.above || drawnPosition.below != position.below)
+}
+
+/**
+ * @param {string} id
+ * @param {string} focalTweetId
+ */
+function getServerRenderedTweetSelector(id, focalTweetId) {
+  return id == focalTweetId
+    ? `li [data-navigation-stop][tabindex="-1"]:has(> article a[href$="/status/${id}"])`
+    : `li [role="article"][data-href$="/status/${id}"]:not([data-slot="embedded-tweet-frame"])`
+}
+
+/**
+ * The Tweet each row of a drawn conversation list shows, as its card element.
+ * @param {Element} $list
+ * @param {string} focalTweetId
+ * @returns {Map<string, Element>}
+ */
+function getServerRenderedTweetCards($list, focalTweetId) {
+  /** @type {Map<string, Element>} */
+  let cards = new Map()
+  /** @type {Set<string>} */
+  let duplicates = new Set()
+  for (let $row of $list.children) {
+    let $card = $row.querySelector('[role="article"][data-href*="/status/"]:not([data-slot="embedded-tweet-frame"])')
+    let id = $card?.getAttribute('data-href').split('/status/')[1]
+    let $focal = $row.querySelector(`[data-navigation-stop][tabindex="-1"]:has(> article a[href$="/status/${focalTweetId}"])`)
+    if ($focal && (!$card || $focal.compareDocumentPosition($card) & Node.DOCUMENT_POSITION_FOLLOWING)) {
+      $card = $focal
+      id = focalTweetId
+    }
+    if (!$card) continue
+    if (cards.has(id)) duplicates.add(id)
+    cards.set(id, $card)
+  }
+  for (let id of duplicates) cards.delete(id)
+  return cards
+}
+
+/**
+ * @param {Node} $node
+ * @returns {boolean} `true` if the parser has added anything after the node
+ */
+function hasFollowingNode($node) {
+  for (let $current = $node; $current; $current = $current.parentNode) {
+    if ($current.nextSibling) return true
+  }
+  return false
+}
+
+const DIVIDER_CLASSES = ['border-b', 'border-divider', 'xds-layout:border-b-0']
+
+/** The digits of an id from React's `useId`, which encode the element's place in the tree */
+const REACT_ID_RE = /_R_([0-9a-v]+)(?=(?:H[0-9a-v]+)?_)/g
+
+/** @param {string} digits */
+function parseReactIdDigits(digits) {
+  return [...digits].reduce((n, digit) => n * 32n + BigInt(parseInt(digit, 32)), 0n)
+}
+
+/**
+ * @param {string} digits
+ * @param {number} offset
+ * @param {number} width
+ */
+function getReactIdSlot(digits, offset, width) {
+  return Number((parseReactIdDigits(digits) >> BigInt(offset)) & ((1n << BigInt(width)) - 1n))
+}
+
+/**
+ * The digits of a `useId` id for the same element one list slot to another, or
+ * `null` if they can't be worked out for sure.
+ * @param {string} digits
+ * @param {{offset: number, width: number}} field
+ * @param {number} from
+ * @param {number} to
+ * @returns {string | null}
+ */
+function moveReactIdSlot(digits, {offset, width}, from, to) {
+  if (getReactIdSlot(digits, offset, width) != from + 1) return null
+  let mask = ((1n << BigInt(width)) - 1n) << BigInt(offset)
+  let moved = (parseReactIdDigits(digits) & ~mask | BigInt(to + 1) << BigInt(offset)).toString(32)
+  let top = Math.floor((offset + width - 1) / 5)
+  if (moved.length < digits.length) {
+    // Leading zeros above the slot's digits are kept, as React drops zeros only
+    // from the top of each part of an id
+    if (digits.length - moved.length > digits.length - 1 - top || !/^0+$/.test(digits.slice(0, digits.length - moved.length))) return null
+    moved = moved.padStart(digits.length, '0')
+  }
+  // A digit holding the slot's top bits which becomes zero might be one React drops
+  let digitAt = (/** @type {string} */ s) => s[s.length - 1 - top] ?? ''
+  if (digitAt(moved) == '0' && digitAt(digits) != '0') return null
+  return moved
+}
+
+/**
+ * Where the list slot sits in the `useId` ids drawn inside the list's rows: the
+ * bit offset at which every id in a row holds the row's index plus one.
+ * @param {Element[]} $rows
+ * @returns {{offset: number, width: number} | null}
+ */
+function getReactIdSlotField($rows) {
+  let width = $rows.length.toString(2).length
+  let rows = $rows.map(($row, index) => ({index, digits: Array.from(
+    $row.outerHTML.matchAll(REACT_ID_RE), match => match[1],
+  )})).filter(({digits}) => digits.length > 0)
+  if (rows.length < 2) return null
+  let longest = Math.max(...rows.flatMap(({digits}) => digits.map(d => d.length)))
+  let offsets = []
+  for (let offset = 0; offset <= longest * 5; offset++) {
+    if (rows.every(({index, digits}) => digits.every(d => getReactIdSlot(d, offset, width) == index + 1))) offsets.push(offset)
+  }
+  return offsets.length == 1 ? {offset: offsets[0], width} : null
+}
+
+/**
+ * Changes which give every `useId` id in a row the value it has in another
+ * list slot, or `null` if any id can't be worked out for sure.
+ * @param {Element} $row
+ * @param {{offset: number, width: number}} field
+ * @param {number} from
+ * @param {number} to
+ * @returns {(() => void)[] | null}
+ */
+function getReactIdSlotChanges($row, field, from, to) {
+  let changes = []
+  let unmapped = false
+  /** @param {string} text */
+  let move = (text) => text.replace(REACT_ID_RE, (match, digits) => {
+    let moved = moveReactIdSlot(digits, field, from, to)
+    if (moved == null) unmapped = true
+    return `_R_${moved}`
+  })
+  for (let $element of [$row, ...$row.querySelectorAll('*')]) {
+    for (let {name, value} of Array.from($element.attributes)) {
+      if (!value.includes('_R_')) continue
+      let moved = move(value)
+      changes.push(() => $element.setAttribute(name, moved))
+    }
+    if ($element.tagName == 'SCRIPT' && $element.textContent.includes('_R_')) {
+      let moved = move($element.textContent)
+      changes.push(() => { $element.textContent = moved })
+    }
+  }
+  return unmapped ? null : changes
+}
+
+/**
+ * Move Tweets drawn in the page as X sent them into the fixed order, with what
+ * x.com draws for that order, so x.com takes the page over without drawing
+ * them again.
+ * @param {{id: string, restId?: string, replyTo?: string}[]} drawn
+ * @param {{id: string, restId?: string, replyTo?: string}[]} fixed
+ * @param {string} focalTweetId
+ * @returns {'moved' | 'waiting' | 'mismatch'}
+ */
+function moveServerRenderedTweets(drawn, fixed, focalTweetId) {
+  let changes = getServerRenderedTweetChanges(drawn, fixed, focalTweetId)
+  let located = changes.find(({tweet}) => tweet.restId != null)
+  if (!located) return 'mismatch'
+  let $located = document.querySelector(getServerRenderedTweetSelector(located.tweet.id, focalTweetId))
+  if (!$located) return 'waiting'
+  let $list = $located.closest('li')?.parentElement
+  if (!$list) return 'mismatch'
+  if (!hasFollowingNode($list) && document.readyState == 'loading') return 'waiting'
+
+  // Every Tweet X sent has a row, in the order X sent, with unavailable Tweets
+  // in the unnamed row between their neighbours
+  let $rows = Array.from($list.children)
+  let cards = getServerRenderedTweetCards($list, focalTweetId)
+  /** @type {Set<Element>} */
+  let named = new Set(Array.from(cards.values(), $card => $card.closest('li')))
+  let rowIndexes = drawn.map(tweet => cards.has(tweet.id) ? $rows.indexOf(cards.get(tweet.id).closest('li')) : -1)
+  // Rows not parsed yet may still come
+  /** @type {'waiting' | 'mismatch'} */
+  let missing = document.readyState == 'loading' ? 'waiting' : 'mismatch'
+  if (drawn.some((tweet, i) => tweet.restId != null && rowIndexes[i] == -1)) return missing
+  for (let i = 0; i < drawn.length; i++) {
+    if (drawn[i].restId != null) continue
+    let after = i > 0 ? rowIndexes[i - 1] + 1 : null
+    let before = drawn[i + 1]?.restId != null ? rowIndexes[i + 1] - 1 : null
+    let index = after ?? before
+    if (index != null && !$rows[index]) return missing
+    if (index == null || before != null && before != index || named.has($rows[index])) return 'mismatch'
+    rowIndexes[i] = index
+  }
+  if (rowIndexes.some((index, i) => i > 0 && index <= rowIndexes[i - 1])) return 'mismatch'
+
+  let rows = []
+  for (let change of changes) {
+    let $row = $rows[rowIndexes[change.drawnIndex]]
+    let $card = cards.get(change.tweet.id)
+    if (hasReactFiber($row) || $card && hasReactFiber($card)) return 'mismatch'
+    if (change.tweet.restId == null) {
+      if (change.drawnPosition.above || change.drawnPosition.below || change.position.above || change.position.below) return 'mismatch'
+      rows.push({...change, $row})
+      continue
+    }
+    let $avatar = $card.querySelector('[data-post-avatar]')
+    if (!$avatar) return 'mismatch'
+    let above = $avatar.previousElementSibling
+    let below = $avatar.nextElementSibling
+    if (Boolean(above) != change.drawnPosition.above || Boolean(below) != change.drawnPosition.below ||
+        above && above.tagName != 'SPAN' || below && below.tagName != 'SPAN') return 'mismatch'
+    let classes = $card.getAttribute('class').split(' ')
+    let dividerClasses = DIVIDER_CLASSES.filter(className => classes.includes(className))
+    if (dividerClasses.length != (change.drawnPosition.divider ? DIVIDER_CLASSES.length : 0)) return 'mismatch'
+    if (change.position.divider && !change.drawnPosition.divider && !classes.some(className => className.startsWith('before:opacity-'))) return 'mismatch'
+    if (change.drawnPosition.crowded != change.position.crowded && $card.querySelector('[data-slot="embedded-tweet-frame"]')) return 'mismatch'
+    rows.push({...change, $row, $card, $avatar, classes})
+  }
+  let moving = rows.filter(row => row.moved)
+  let movingRows = moving.map(({$row}) => $row).sort(($a, $b) => $rows.indexOf($a) - $rows.indexOf($b))
+  let dataIndexes = movingRows.map($row => $row.getAttribute('data-index'))
+  // Each moved row takes the ids x.com gives the slot it fills
+  let idChanges = []
+  if (moving.some(({$row}) => $row.outerHTML.includes('_R_'))) {
+    let field = getReactIdSlotField($rows)
+    if (!field) return 'mismatch'
+    for (let [i, {$row}] of moving.entries()) {
+      let changes = getReactIdSlotChanges($row, field, $rows.indexOf($row), $rows.indexOf(movingRows[i]))
+      if (!changes) return 'mismatch'
+      idChanges.push(...changes)
+    }
+  }
+
+  /** @param {string} className */
+  let createLine = (className) => {
+    let $line = document.createElement('span')
+    $line.setAttribute('aria-hidden', 'true')
+    $line.className = className
+    return $line
+  }
+  let $lineAbove = $list.querySelector('span:has(+ [data-post-avatar])')?.cloneNode() ??
+    createLine('-top-vertical absolute left-1/2 h-[calc(var(--spacing-vertical)-4px)] w-0.5 -translate-x-1/2 rounded-b-full bg-(--x-border-normal)')
+  let $lineBelow = $list.querySelector('[data-post-avatar] + span')?.cloneNode() ??
+    createLine('mt-1 w-0.5 flex-1 bg-(--x-border-normal) -mb-vertical rounded-t-full')
+
+  let slots = movingRows.map($row => {
+    let $slot = document.createComment('')
+    $row.before($slot)
+    return $slot
+  })
+  moving.forEach(({$row}, i) => {
+    slots[i].replaceWith($row)
+    if (dataIndexes[i] == null) $row.removeAttribute('data-index')
+    else $row.setAttribute('data-index', dataIndexes[i])
+  })
+  for (let change of idChanges) change()
+  for (let {$card, $avatar, classes, drawnPosition, position} of rows) {
+    if (!$card) continue
+    if (position.above && !drawnPosition.above) $avatar.before($lineAbove.cloneNode())
+    if (!position.above && drawnPosition.above) $avatar.previousElementSibling.remove()
+    if (position.below && !drawnPosition.below) $avatar.after($lineBelow.cloneNode())
+    if (!position.below && drawnPosition.below) $avatar.nextElementSibling.remove()
+    if (position.divider && !drawnPosition.divider) {
+      classes.splice(classes.findIndex(className => className.startsWith('before:opacity-')), 0, ...DIVIDER_CLASSES)
+      $card.setAttribute('class', classes.join(' '))
+    }
+    if (!position.divider && drawnPosition.divider) {
+      $card.setAttribute('class', classes.filter(className => !DIVIDER_CLASSES.includes(className)).join(' '))
+    }
+  }
+  return 'moved'
+}
+
+/**
+ * Put Tweets drawn in the page as X sent them into the fixed order before they're
+ * shown, leaving them as drawn for x.com to draw again when that can't be done.
+ * @param {{id: string, restId?: string, replyTo?: string}[]} drawn
+ * @param {{id: string, restId?: string, replyTo?: string}[]} fixed
+ * @param {string} focalTweetId
+ */
+function showServerRenderedTweetsInOrder(drawn, fixed, focalTweetId) {
+  let observer = new MutationObserver(update)
+  function stop() {
+    observer.disconnect()
+    document.removeEventListener('readystatechange', update)
+  }
+  function update() {
+    try {
+      let result = enabled ? moveServerRenderedTweets(drawn, fixed, focalTweetId) : 'mismatch'
+      if (result == 'waiting' && document.readyState == 'loading') return
+      stop()
+      if (result == 'moved') log('moved Tweets above the focused Tweet into thread order in the server-rendered page')
+    } catch (e) {
+      stop()
+      warn('error moving server-rendered Tweets', e)
+    }
+  }
+  observer.observe(document, {childList: true, subtree: true})
+  document.addEventListener('readystatechange', update)
+  update()
+}
+
+/**
+ * Fix TweetDetail responses xweb renders into the page, which skip fetch.
+ */
+function patchServerRenderedTweetDetail() {
+  /** @type {Set<number>} */
+  let tweetDetailRequestIds = new Set()
+  /** @param {any} message */
+  let patchMessage = (message) => {
+    if (!enabled || message == null || typeof message != 'object') return
+    if (message.name == 'TweetDetail') tweetDetailRequestIds.add(message.requestId)
+    // Only successful results have a value
+    if (!tweetDetailRequestIds.has(message.requestId) || typeof message.result?.value != 'string') return
+    try {
+      // Keys are the query id followed by its variables
+      let focalTweetId = JSON.parse(message.key.slice(message.key.indexOf('{')))?.focalTweetId
+      if (typeof focalTweetId != 'string') return
+      let data = JSON.parse(message.result.value)
+      let drawn = getConversationTweets(data)
+      if (!fixFocalTweetAncestorOrder(data, focalTweetId)) return
+      message.result.value = JSON.stringify(data)
+      log('fixed order of Tweets above the focused Tweet in the server-rendered page')
+      showServerRenderedTweetsInOrder(drawn, getConversationTweets(data), focalTweetId)
+    } catch { }
+  }
+  /** @param {any} router */
+  let patchRouter = (router) => {
+    let data = router?.dehydratedData
+    if (Array.isArray(data?.messagesBeforeDehydration)) data.messagesBeforeDehydration.forEach(patchMessage)
+    let stream = data?.graphqlRequestStream
+    if (typeof stream?.getReader != 'function') return
+    /** @type {ReadableStreamDefaultReader} */
+    let reader
+    // Read messages as the page streams them in, before the drawn Tweets are shown
+    data.graphqlRequestStream = new ReadableStream({
+      async pull(controller) {
+        let result = await reader.read()
+        if (result.done) {
+          controller.close()
+          return
+        }
+        patchMessage(result.value)
+        controller.enqueue(result.value)
+      },
+      cancel: (reason) => reader.cancel(reason),
+    }, {highWaterMark: Infinity})
+    reader = stream.getReader()
+  }
+  /** @param {any} tsr */
+  let observeTsr = (tsr) => {
+    if (tsr == null || typeof tsr != 'object') return
+    let router = tsr.router
+    if (router) patchRouter(router)
+    Object.defineProperty(tsr, 'router', {
+      configurable: true,
+      enumerable: true,
+      get: () => router,
+      set(value) {
+        router = value
+        try { patchRouter(value) } catch { }
+      },
+    })
+  }
+  try {
+    let tsr = /** @type {any} */ (window).$_TSR
+    observeTsr(tsr)
+    Object.defineProperty(window, '$_TSR', {
+      configurable: true,
+      enumerable: true,
+      get: () => tsr,
+      set(value) {
+        tsr = value
+        try { observeTsr(value) } catch { }
+      },
+    })
+  } catch (e) {
+    warn('error watching for the server-rendered page state', e)
+  }
+}
+
+/**
  * @param {{
  *   patchUrl: (method: string, url: string) => string
  *   shouldPatchBody: (method: string, url: string) => boolean
  *   patchBody: (body: string) => string
  *   patchResponse?: (response: Response, url: string, headers?: HeadersInit) => Response | Promise<Response>
+ *   shouldPatchResponseText?: (url: string) => boolean
+ *   patchResponseText?: (text: string, url: string) => string
  * }} patches
  */
-function patchRequests({patchUrl, shouldPatchBody, patchBody, patchResponse}) {
+function patchRequests({patchUrl, shouldPatchBody, patchBody, patchResponse, shouldPatchResponseText, patchResponseText}) {
   if (typeof XMLHttpRequest != 'undefined') {
     let open = XMLHttpRequest.prototype.open
     let send = XMLHttpRequest.prototype.send
+    /** @type {WeakMap<XMLHttpRequest, {method: string, url: string, patchResponse?: boolean, responseText?: string}>} */
     let requests = new WeakMap()
     XMLHttpRequest.prototype.open = function(...args) {
       let method = String(args[0]).toUpperCase()
       let url = String(args[1])
-      requests.set(this, {method, url})
+      let request = {method, url}
+      requests.set(this, request)
       if (enabled && settings) {
         let patched = patchUrl(method, url)
         if (patched != url) args[1] = patched
+        request.patchResponse = method == 'GET' && shouldPatchResponseText?.(url)
       }
       return open.apply(this, args)
     }
@@ -4303,6 +4826,44 @@ function patchRequests({patchUrl, shouldPatchBody, patchBody, patchResponse}) {
       let request = requests.get(this)
       if (enabled && settings && typeof body == 'string' && request && shouldPatchBody(request.method, request.url)) body = patchBody(body)
       return send.call(this, body)
+    }
+    // XMLHttpRequest may have been replaced with a subclass
+    let getDescriptor = (name) => {
+      for (let object = XMLHttpRequest.prototype; object; object = Object.getPrototypeOf(object)) {
+        let descriptor = Object.getOwnPropertyDescriptor(object, name)
+        if (descriptor) return descriptor
+      }
+    }
+    let responseText = getDescriptor('responseText')
+    let response = getDescriptor('response')
+    if (patchResponseText && responseText?.get && response?.get) {
+      // Patch once on the first read, and only call the replaced getter, as
+      // other wrappers may implement one getter by reading the other
+      /**
+       * @param {XMLHttpRequest} xhr
+       * @param {string} text
+       */
+      let getResponseText = (xhr, text) => {
+        let request = requests.get(xhr)
+        if (!request?.patchResponse || xhr.readyState != 4) return text
+        if (request.responseText == null) {
+          request.responseText = text
+          if (xhr.status >= 200 && xhr.status < 300 &&
+              /\bapplication\/json\b/i.test(xhr.getResponseHeader('content-type') || '')) {
+            try {
+              request.responseText = patchResponseText(text, request.url)
+            } catch { }
+          }
+        }
+        return request.responseText
+      }
+      Object.defineProperty(XMLHttpRequest.prototype, 'responseText', {...responseText, get() {
+        return getResponseText(this, responseText.get.call(this))
+      }})
+      Object.defineProperty(XMLHttpRequest.prototype, 'response', {...response, get() {
+        let value = response.get.call(this)
+        return this.responseType == '' || this.responseType == 'text' ? getResponseText(this, value) : value
+      }})
     }
   }
   if (typeof fetch == 'function') {
@@ -10601,6 +11162,8 @@ function configureRequestPatches() {
       return method == 'POST' && settings.defaultFollowingToRecent && !userSortedFollowing && isFollowingTimelineRequest(url)
     },
     patchBody: patchFollowingBody,
+    shouldPatchResponseText: isTweetDetailUrl,
+    patchResponseText: patchTweetDetailText,
   })
 }
 //#endregion
@@ -14714,23 +15277,23 @@ async function patchXwebResponse(response, url, requestHeaders) {
   let unblur = settings.unblurSensitiveContent &&
     /^https:\/\/api\.x\.com\/graphql\/[^/?]+\/[^/?]+(?:\?|$)/.test(url) &&
     /\bapplication\/json\b/i.test(response.headers.get('content-type') || '')
-  if (!brand && !unblur) return response
+  let focalTweetId = getFocalTweetId(url)
+  if (!brand && !unblur && !focalTweetId) return response
   try {
     let language = (new Headers(requestHeaders).get('x-twitter-client-language') || lang || 'en').toLowerCase()
     if (language == 'en-ss' || language == 'en-xx') brand = false
-    if (!brand && !unblur) return response
+    if (!brand && !unblur && !focalTweetId) return response
 
     let text = await response.clone().text()
     if (!enabled) return response
 
     unblur = unblur && settings.unblurSensitiveContent
     brand = brand && settings.revertXBranding
-    if (!brand && !unblur) return response
+    if (!brand && !unblur && !focalTweetId) return response
 
     let changed = false
     // Unblur sensitive content
-    let data = JSON.parse(text, (key, value) => {
-      if (!unblur) return value
+    let data = JSON.parse(text, unblur ? (key, value) => {
       // Show profiles flagged as sensitve
       if (value?.__typename == 'User' &&
           (value.profile_metadata?.profile_interstitial_type == 'sensitive_media' ||
@@ -14760,7 +15323,7 @@ async function patchXwebResponse(response, url, requestHeaders) {
         }
       }
       return value
-    })
+    } : undefined)
     // Replace "Posted" with "Tweeted" in Home timeline
     if (brand) {
       let timeline = data?.data?.home_timeline || data?.data?.home
@@ -14774,6 +15337,11 @@ async function patchXwebResponse(response, url, requestHeaders) {
           changed = true
         }
       }
+    }
+    // Show the Tweets above the focused Tweet in thread order
+    if (focalTweetId && fixFocalTweetAncestorOrder(data, focalTweetId)) {
+      log('fixed order of Tweets above the focused Tweet')
+      changed = true
     }
     if (!changed) return response
 
@@ -14891,6 +15459,8 @@ return function init() {
     },
     patchBody: patchFollowingBody,
     patchResponse: patchXwebResponse,
+    shouldPatchResponseText: isTweetDetailUrl,
+    patchResponseText: patchTweetDetailText,
   })
   setupConfig({main, onSettingsChanged, onDisabled, onDebugChanged})
 }
@@ -15001,6 +15571,9 @@ function main() {
       /^\/([^/]+\/)?(tos|privacy)(\/previous(\/version_\d+)?)?/.test(location.pathname)) {
     return
   }
+
+  // Must run before the page's inline scripts, ahead of site detection
+  patchServerRenderedTweetDetail()
 
   observeElement(document, (_, observer) => {
     let hasRwebEntry = false
