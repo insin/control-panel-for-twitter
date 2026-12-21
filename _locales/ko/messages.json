@@ -32,12 +32,6 @@
   "clearFeatureSearch": {
     "message": "검색 지우기"
   },
-  "customTheme": {
-    "message": "사용자 지정 테마 색상"
-  },
-  "customThemeInfo": {
-    "message": "<a>표시 설정</a> 페이지에서 사용자 지정 색상을 선택하세요"
-  },
   "darkModeTheme": {
     "message": "다크 모드의 테마"
   },
@@ -368,9 +362,6 @@
   "importSettingsInfo": {
     "message": "이 브라우저의 설정을 바꿉니다"
   },
-  "importSettingsSyncedInfo": {
-    "message": "모든 브라우저에서 동기화된 설정을 바꿉니다"
-  },
   "invalidJsonFile": {
     "message": "잘못된 JSON 파일: $ERROR$",
     "placeholders": {
@@ -404,12 +395,6 @@
         "example": "1"
       }
     }
-  },
-  "mutedWords": {
-    "message": "어디서든 단어 뮤트하기"
-  },
-  "mutedWordsInfo": {
-    "message": "특정 단어, 구문 또는 패턴을 포함하는 트윗 숨기기 - 한 줄에 하나씩"
   },
   "navBaseFontSize": {
     "message": "내비게이션에 일반 텍스트 사용"
@@ -628,12 +613,6 @@
   },
   "sortRepliesInfo": {
     "message": "X의 버그로 인해 '마음에 들어요' 순으로 정렬하면 답글 순서가 깨집니다"
-  },
-  "syncSettings": {
-    "message": "이 브라우저에서 설정 동기화"
-  },
-  "syncSettingsDisabledInfo": {
-    "message": "동기화가 꺼져 있는 동안 변경 사항은 이 브라우저에만 저장됩니다. 동기화를 켜면 이 브라우저의 설정이 동기화된 설정으로 바뀝니다"
   },
   "themeFollowButtons": {
     "message": "테마 색상 사용"

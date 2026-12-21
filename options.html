@@ -14,7 +14,6 @@
       <div class="tabs" role="tablist">
         <div class="indicator" aria-hidden="true"></div>
         <button type="button" role="tab" id="featuresTab" aria-controls="featureSearchResults" data-tab="features"><span id="features">Features</span></button>
-        <button type="button" role="tab" id="proTab" aria-controls="proPanel" data-tab="pro"><span id="pro">Pro</span></button>
         <button type="button" role="tab" id="settingsTab" aria-controls="settingsPanel" data-tab="settings"><span id="settings">Settings</span></button>
       </div>
       <div class="header-actions">
@@ -634,59 +633,6 @@
     <!-- #endregion -->
   </div>
   <!-- #endregion -->
-  <!-- #region Pro -->
-  <div class="panel" data-tab="pro" id="proPanel" role="tabpanel" aria-labelledby="proTab">
-    <section class="group labelled">
-      <label class="group-label">
-        Extensions Pro account
-      </label>
-      <div class="options">
-        <section class="option account">
-          <div id="proSignInSection">
-            <p id="proSignInInfo">Sync your settings and enable Pro settings with an Extensions Pro account.</p>
-            <p>
-              <a id="proSignInLink" href="#">Sign in to Extensions Pro</a>
-            </p>
-          </div>
-          <div id="proAccountSection">
-            <dl id="proAccountInfo" class="pro-account-info"></dl>
-            <p>
-              <a id="manageProAccount" href="#">Manage your account</a>
-            </p>
-          </div>
-        </section>
-      </div>
-    </section>
-    <section class="group labelled">
-      <label class="group-label">
-        Pro settings
-      </label>
-      <div class="options">
-        <section class="option checkbox">
-          <options-toggle name="syncSettings" dynamic-info="syncLastSynced"></options-toggle>
-        </section>
-        <section class="option text">
-          <label class="option-row">
-            <span class="option-label" id="customTheme">Custom theme colour</span>
-            <input type="text" name="customTheme" style="text-align: center;" size="16">
-          </label>
-          <p class="option-description" id="customThemeInfo">
-            Pick a custom colour in your <a>Display settings</a> page
-          </p>
-        </section>
-        <section class="option textarea">
-          <label class="option-label" id="mutedWords" for="mutedWords">Mute words anywhere</label>
-          <textarea id="mutedWords" rows="1"></textarea>
-          <div class="field-error" id="mutedWordsError" hidden>
-            <div id="mutedWordsErrorMessage"></div>
-            <div id="mutedWordsErrorLine"></div>
-          </div>
-          <p class="option-description" id="mutedWordsInfo">Hide Tweets containing specific words, phrases, or patterns - one per line</p>
-        </section>
-      </div>
-    </section>
-  </div>
-  <!-- #endregion -->
   <!-- #region Settings -->
   <div class="panel" data-tab="settings" id="settingsPanel" role="tabpanel" aria-labelledby="settingsTab">
     <section class="group">
@@ -744,9 +690,6 @@
               <options-toggle name="debugLogTimelineStats"></options-toggle>
             </section>
           </div>
-        </section>
-        <section class="option action pro">
-          <options-button name="openDebugTrace" label="Extensions Pro sync trace" button="Open"></options-button>
         </section>
       </div>
     </section>

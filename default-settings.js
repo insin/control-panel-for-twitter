@@ -1,10 +1,6 @@
 //#region Default settings
 /** @type {import("./types").UserSettings} */
 export const DEFAULT_SETTINGS = {
-  // Pro
-  customTheme: '',
-  mutedWords: '',
-  mutedWordsError: false,
   // Shared
   addAddMutedWordMenuItem: true,
   addFocusedTweetAccountLocation: false,

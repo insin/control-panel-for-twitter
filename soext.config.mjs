@@ -1,34 +1,50 @@
-import { readFile } from 'node:fs/promises'
-import path from 'node:path'
-
-import browserConfig from './web-ext-config.v5.js'
-
 export default {
-  // Reuse our whitelist while edition-specific build scripts are still present
-  files: browserConfig.ignoreFiles
-    .filter((file) => file.startsWith('!'))
-    .map((file) => file.slice(1)),
+  archiveName: 'control_panel_for_twitter',
+  files: [
+    '_locales/*/messages.json',
+    'background.js',
+    'browser_action.html',
+    'content.js',
+    'default-settings.js',
+    'icons/icon128-disabled.png',
+    'icons/icon128.png',
+    'icons/icon16-disabled.png',
+    'icons/icon16.png',
+    'icons/icon32-disabled.png',
+    'icons/icon32.png',
+    'icons/icon48-disabled.png',
+    'icons/icon48.png',
+    'icons/icon64-disabled.png',
+    'icons/icon64.png',
+    'icons/icon96-disabled.png',
+    'icons/icon96.png',
+    'manifest.json',
+    'migrations.js',
+    'options.css',
+    'options.html',
+    'options.js',
+    'schemas.js',
+    'script.js',
+    'shared/background.js',
+    'shared/feature-search-controller.js',
+    'shared/options-base.css',
+    'shared/options-components.js',
+    'shared/options-theme.js',
+    'shared/settings-background.js',
+    'shared/settings-migrations.js',
+    'shared/settings-schema.js',
+    'shared/settings-transfer-controller.js',
+    'shared/settings-transfer.js',
+    'shared/settings.js',
+    'shared/trace-background.js',
+    'shared/version.js',
+  ],
   preview: {
     id: 'cpft-options-preview',
     parameters: {
       style: 'optionsStyle',
       site: 'lastSiteVersion',
       layout: 'lastLayout',
-    },
-    configure: async ({ root, params, manifest }) => {
-      const edition = params.get('edition')
-      if (edition && !['v4', 'v5'].includes(edition)) {
-        throw Object.assign(new Error('edition must be v4 or v5'), { status: 400 })
-      }
-      if (edition) {
-        const file = edition == 'v4' ? 'manifest.v4.mv3.json' : 'manifest.mv3.json'
-        manifest = JSON.parse(await readFile(path.join(root, file), 'utf8'))
-      }
-      return {
-        manifest,
-        storageGroup: edition || (Number(manifest.version.split('.')[0]) >= 5 ? 'v5' : 'v4'),
-        urlParams: edition ? { edition } : {},
-      }
     },
   },
 }

@@ -17,10 +17,6 @@ const quotedTweet = object({
  * @type {Record<import('./types').UserSettingsKey, import('./shared/types').FieldDescriptor>}
  */
 export const currentSettingsSchema = {
-  // Pro
-  customTheme: string(),
-  mutedWords: string(),
-  mutedWordsError: boolean(),
   // Shared
   addAddMutedWordMenuItem: boolean(),
   addFocusedTweetAccountLocation: boolean(),

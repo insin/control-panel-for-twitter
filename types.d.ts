@@ -1,6 +1,4 @@
-import type { ExtensionsProSubscription } from './shared/types'
-
-export type { DebugTraceEntry, ExtensionsProSubscription } from './shared/types'
+export type { DebugTraceEntry } from './shared/types'
 
 export type PageContext = {
   layout?: 'desktop' | 'mobile'
@@ -29,33 +27,7 @@ export type StoredConfig = {
   /** We only store settings the user has actually interacted with */
   settings?: Partial<UserSettings>
   /** Selected tab in options */
-  tab: 'features' | 'settings' | 'pro'
-
-  // Extensions Pro
-  /** Email address of the linked Extensions Pro account */
-  accountEmail?: string
-  /** Local settings changes which have not been acknowledged by the server */
-  pendingSettingsPatch?: Partial<UserSettings>
-  /** Last time settings sync completed successfully in this browser */
-  lastSyncTime?: number
-  /** Timestamp (ms) echoed back from server after a successful sync */
-  serverLastModified?: number
-  /** Reconciliation which must complete before normal settings sync */
-  settingsSyncPhase?: 'seed-if-missing' | 'replace-from-server' | 'ready'
-  /** Extension Pro subscription details */
-  subscription?: ExtensionsProSubscription | null
-  /** Last sync error type */
-  syncError?:
-    | 'auth'
-    | 'bad_request'
-    | 'network'
-    | 'rate_limited'
-    | 'server_error'
-    | 'subscription_inactive'
-  /** Toggle syncing settings in this browser */
-  syncSettings: boolean
-  /** Auth token for the Extensions Pro API */
-  token?: string
+  tab: 'features' | 'settings'
 }
 
 export type StoredConfigKey = keyof StoredConfig
@@ -66,10 +38,6 @@ export type StoredConfigMessage = {
 }
 
 export type UserSettings = {
-  // Pro
-  customTheme: string
-  mutedWords: string
-  mutedWordsError: boolean
   // Shared
   addAddMutedWordMenuItem: boolean
   addFocusedTweetAccountLocation: boolean
@@ -273,20 +241,6 @@ export type Migration = {
 }
 
 export type Migrations = Record<string, Migration>
-
-export type MutedWord =
-  | {
-      type: 'WORD' | 'PHRASE'
-      mutedWord: string
-    }
-  | {
-      type: 'REGEXP'
-      mutedWord: RegExp
-    }
-  | {
-      type: 'WILDCARD'
-      mutedWord: RegExp
-    }
 
 export type NamedMutationObserver = MutationObserver & {name: string}
 

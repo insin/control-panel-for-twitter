@@ -1,30 +1,28 @@
 {
   "scripts": {
     "dev:options": "soext preview options",
-    "dev:safari": "node ./scripts/dev-safari.mjs",
-    "dev:safari:ios": "node ./scripts/dev-safari.mjs ios",
+    "dev:safari": "soext safari",
+    "dev:safari:ios": "soext safari ios",
     "shared:init": "git submodule update --init --recursive",
     "shared:update": "git submodule update --remote shared",
     "locales:update": "soext locales update",
     "locales:remove": "soext locales remove",
     "translations:merge": "soext translations merge",
-    "create-browser-action": "node ./scripts/create-browser-action.mjs",
-    "watch-options-html": "npx -y chokidar-cli options.html -c \"npm run create-browser-action\" --initial",
+    "create-browser-action": "soext popup",
+    "watch-options-html": "soext popup --watch",
     "create-store-description": "node ./scripts/create-store-description.mjs",
     "check": "biome check && npm run typecheck",
     "check:fix": "biome check --write",
     "test": "npm run check && vitest run --config tests/vitest.config.mjs",
     "test:watch": "vitest --config tests/vitest.config.mjs",
     "typecheck": "npx --yes -p typescript tsc -p jsconfig.json --noEmit && npx --yes -p typescript tsc -p scripts/jsconfig.json --noEmit && npx --yes -p typescript tsc -p tests/jsconfig.json --noEmit",
-    "release": "node ./scripts/release.mjs",
-    "prepare-safari": "node ./scripts/prepare-safari.mjs",
-    "prebuild": "npm run create-browser-action",
-    "build": "node ./scripts/build.mjs",
-    "build-mv2": "node ./scripts/build.mjs 2",
-    "build-mv3": "node ./scripts/build.mjs 3",
-    "clean": "node ./scripts/clean.mjs",
-    "copy-mv2": "node ./scripts/copy.mjs 2",
-    "copy-mv3": "node ./scripts/copy.mjs 3"
+    "release": "soext version",
+    "build": "soext build",
+    "build-mv2": "soext build --mv 2",
+    "build-mv3": "soext build --mv 3",
+    "clean": "soext clean",
+    "copy-mv2": "soext prepare --mv 2",
+    "copy-mv3": "soext prepare --mv 3"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.13",
@@ -32,8 +30,11 @@
     "@types/chrome": "0.2.x",
     "@types/node": "25.x",
     "clipboardy": "5.x",
-    "semver": "7.x",
-    "vitest": "5.x",
-    "web-ext": "7.x"
+    "css-select": "5.x",
+    "css-what": "6.x",
+    "domhandler": "5.x",
+    "domutils": "3.x",
+    "htmlparser2": "9.x",
+    "vitest": "5.x"
   }
 }
