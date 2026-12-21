@@ -32,12 +32,6 @@
   "clearFeatureSearch": {
     "message": "清除搜索"
   },
-  "customTheme": {
-    "message": "自定义主题颜色"
-  },
-  "customThemeInfo": {
-    "message": "在您的<a>显示设置</a>页面中选择自定义颜色"
-  },
   "darkModeTheme": {
     "message": "深色模式主题"
   },
@@ -368,9 +362,6 @@
   "importSettingsInfo": {
     "message": "替换此浏览器的设置"
   },
-  "importSettingsSyncedInfo": {
-    "message": "替换各浏览器间同步的设置"
-  },
   "invalidJsonFile": {
     "message": "无效的JSON文件: $ERROR$",
     "placeholders": {
@@ -413,12 +404,6 @@
         "example": "1"
       }
     }
-  },
-  "mutedWords": {
-    "message": "随处屏蔽词语"
-  },
-  "mutedWordsInfo": {
-    "message": "隐藏包含特定词语、短语或模式的推文 - 每行一个"
   },
   "navBaseFontSize": {
     "message": "导航栏使用正常文本"
@@ -637,12 +622,6 @@
   },
   "sortRepliesInfo": {
     "message": "由于X的一个错误，按“喜欢”排序会打乱回复顺序"
-  },
-  "syncSettings": {
-    "message": "在此浏览器中同步设置"
-  },
-  "syncSettingsDisabledInfo": {
-    "message": "关闭同步时，更改仅保留在此浏览器中。开启同步将用已同步的设置替换此浏览器的设置"
   },
   "themeFollowButtons": {
     "message": "使用主题颜色"

@@ -5,10 +5,6 @@ void function() {
  * @type {import("./types").UserSettings}
  */
 const DEFAULT_SETTINGS = {
-  // Pro
-  customTheme: '',
-  mutedWords: '',
-  mutedWordsError: false,
   // Shared
   addAddMutedWordMenuItem: true,
   addFocusedTweetAccountLocation: false,
@@ -3226,23 +3222,14 @@ const Images = {
   TWITTER_PIP_FAVICON: 'data:image/x-icon;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAACXBIWXMAAAsTAAALEwEAmpwYAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAALASURBVHgB7VZNchJBFP5eM9FoRWV2WiZmbmBuIJ4g5ASBRWJlRXIC4ASQVUqxCo4QTwDegJzAiYlFXM1YZWmVQD9fQ6YyAwMMGBZW8i2G6e7He1+/3wHuOih4+fWieJhiKsirA0ZbE44fXZUaWDIGBH4/L+UUUB897DMfPf5ermKJUOaRIhTiDlNEBSwZlnkwY2vCuYOEWD/xMrCoKC41utISRlcc3Or2dfnqwHbDcj9X0fbztn9DAHxOoM0xrZILSIBXtR9F0VGKbJIhz7kVi3Lr770yAz4p2iYm188/awVi6lo4Ns4mETEDLz94uTHjIxDDRaWoohhOSjwi/9mKEFjtlKsayAuRM7M2HmFJwCRVIIqLSAAJjS822v0Vaip1E1oKC6XrXtrExjnxnJ6ldoVKFj0+ujywW3FKTTzJoibmAXP+Yt9uBEsrfLbWRelJzS/0B8z4WoKa6zW/1dd83Hlnn0Z0peAQkqNHvNPZi+qIELBWUNU97LLJ4hDESMZSlNmo+b5UTEvC85m0JCipTQREE+BhdzypIwSkLvyn4LKYrEzQkSZCloiyw+xJbnygfxX+VAJrPWnBoC9ixBXdDm4XflD7YajIinFq3L0E45J7fBa3HyEg7mhgeWjPJODu223J/iMsATzhcmp04+ueXTW1OsiD2zIuVfNNLockBAyIkdaaPxHGs3YR0JTQWnGbWkFCQZX5imwCmBoX++nGpONYD1zu2S0a9IN/g3jSNcNnqsy0ww2ZdPJzCKLXWAAy1N6ay2BRAgEcGZ+aqDnaoqdbjw6dhQgYwz1S2xKOQyQ0Phy7vDPr5iH5ITY+elmtpddLFyQzZBTP3xGl3FJ95NzQJ1hiAgMSw5jnJOZvMA/EMBNKSW89kUAAp+45+g+yojRjljL9NoP4GxdLYzk334vy3lYP0HBjhsw97vHf4C/b8RLHAOr+CQAAAABJRU5ErkJggg==',
 }
 
-const MUTE_SPLIT_LANGUAGE_EXCEPTIONS = new Set('ja,ko,th,vi,zh-cn,zh-tw'.split(','))
-
 /** @enum {RegExp} */
 const RegExps = {
-  LINE_BREAKS: /[\n\r\v\f\u2028\u2029]+/,
   PUNCTUATION: /\p{P}+/u,
-  PUNCTUATION_OR_SPACE: /(?:\p{P}|\s)+?/u,
-  REGEXP: /^\/(.*)\/$/,
-  WILDCARD: /(?<!\\)\*/,
-  WORD_BOUNDARIES: /[\s\n\r\v\f\u2028\u2029]+?/,
 }
 
 /** @enum {RegExp} */
 const ReplaceRegExps = {
   ESCAPE: /[.*+?^${}()|[\]\\]/g,
-  ESCAPED_ASTERISK: /\\\*/g,
-  LEADING_TRAILING_PUNCTUATION: /(?:^\p{P}+|\p{P}+$)/gu,
 }
 
 /** @enum {string} */
@@ -3503,7 +3490,6 @@ let debug = false
 let debugLogGetElementStats = false
 let debugLogTimelineStats = false
 let enabled = true
-let pro = false
 
 /** @type {BroadcastChannel} */
 let channel
@@ -3547,9 +3533,6 @@ let logObserverDisconnects = true
  */
 let modalObservers = new Map()
 
-/** @type {import("./types").MutedWord[]} */
-let mutedWords = null
-
 /**
  * MutationObservers active on the current page, or anything else we want to
  * clean up when the user moves off the current page.
@@ -3576,110 +3559,6 @@ function warn(...args) {
 
 function error(...args) {
   console.log(`❌ ${currentPage ? `(${currentPage})` : ''}`, ...args)
-}
-//#endregion
-
-//#region Muted words
-/**
- * Check RegExps and phrases against the tweet, check phrases and words against
- * words.
- * @param {string} tweet
- */
-function hasMutedWord(tweet) {
-  if (mutedWords == null || mutedWords.length == 0) return false
-
-  tweet = tweet.toLowerCase()
-  /** @type {string[]} */
-  let words = null
-
-  for (let muteWord of mutedWords) {
-    if (muteWord.type == 'REGEXP' || muteWord.type == 'WILDCARD') {
-      if (muteWord.mutedWord.test(tweet)) return true
-      continue
-    }
-
-    let mutedWord = muteWord.mutedWord.toLowerCase()
-    // For languages where we don't split the tweet, just do an includes check
-    if (MUTE_SPLIT_LANGUAGE_EXCEPTIONS.has(lang)) {
-      if (tweet.includes(mutedWord)) return true
-      continue
-    }
-
-    if (mutedWord.length == 1 && tweet.includes(mutedWord)) return true
-    if (mutedWord.length > tweet.length) continue
-    if (mutedWord == tweet) return true
-    if (muteWord.type == 'PHRASE' && tweet.includes(mutedWord)) return true
-
-    if (words == null) {
-      words = tweet.split(RegExps.WORD_BOUNDARIES)
-    }
-    for (let word of words) {
-      if (mutedWord == word) return true
-      let wordTrimmedPunctuation = word.replace(ReplaceRegExps.LEADING_TRAILING_PUNCTUATION, '')
-      if (mutedWord == wordTrimmedPunctuation) return true
-      if (mutedWord.length > wordTrimmedPunctuation.length) continue
-      if (/\p{P}+/u.test(wordTrimmedPunctuation)) {
-        // Don't fuzzy match /, e.g. Andor shouldn't match and/or
-        if (/[/]+/.test(wordTrimmedPunctuation)) continue
-
-        let spacedWord = wordTrimmedPunctuation.replace(/\p{P}+/gu, ' ')
-        if (mutedWord == spacedWord) return true
-
-        let contiguousWord = spacedWord.replace(/\s/gu, '')
-        if (mutedWord == contiguousWord) return true
-
-        let wordParts = wordTrimmedPunctuation.split(/\p{P}+/u)
-        for (let wordPart of wordParts) {
-          if (mutedWord == wordPart) return true
-        }
-      }
-    }
-  }
-
-  return false
-}
-
-function prepareMutedWords() {
-  mutedWords = null
-  if (!pro || !settings.mutedWords || settings.mutedWordsError) {
-    return
-  }
-  mutedWords = []
-  let words = settings.mutedWords
-    .toLowerCase()
-    .split(RegExps.LINE_BREAKS)
-    .map(word => word.trim())
-    .filter(Boolean)
-  for (let mutedWord of words) {
-    let regexpMatch = mutedWord.match(RegExps.REGEXP)
-    if (regexpMatch) {
-      mutedWords.push({
-        type: 'REGEXP',
-        mutedWord: new RegExp(regexpMatch[1], 'i')
-      })
-      continue
-    }
-
-    let wildcard = RegExps.WILDCARD.test(mutedWord)
-    if (wildcard) {
-      mutedWords.push({
-        type: 'WILDCARD',
-        mutedWord: new RegExp(
-          mutedWord
-            .split(RegExps.WILDCARD)
-            .map(part =>
-              part.replace(ReplaceRegExps.ESCAPED_ASTERISK, '*')
-                  .replace(ReplaceRegExps.ESCAPE, '\\$&'))
-            .join('.*?'),
-          'i'
-        )
-      })
-      continue
-    }
-
-    let phrase = RegExps.PUNCTUATION_OR_SPACE.test(mutedWord)
-    mutedWords.push({type: phrase ? 'PHRASE' : 'WORD', mutedWord})
-  }
 }
 //#endregion
 
@@ -4013,42 +3892,6 @@ function getEmbeddedBrandingRules() {
     '--x-btn-primary-hover': 'var(--x-btn-brand-hover)',
     '--x-btn-primary-pressed': 'var(--x-btn-brand-pressed)',
     '--x-fg-inverted': 'var(--x-fg-on-brand)',
-  })
-}
-
-/** @param {string} color Hex, RGB or HSL custom theme */
-function getEmbeddedCustomAccentRules(color) {
-  if (!color) return ''
-  color = color.trim()
-  let hslMatch = color.match(/^hsl\(\s*([\d.]+)(deg|rad|grad|turn)?\s*[, ]\s*(\d{1,3})%\s*[, ]\s*(\d{1,3})%\s*\)$/i)
-  let hsl
-  if (hslMatch) {
-    if (!Number.isFinite(Number(hslMatch[1])) || Number(hslMatch[3]) > 100 || Number(hslMatch[4]) > 100) return ''
-    hsl = `${hslMatch[1]}${hslMatch[2] || ''} ${hslMatch[3]}% ${hslMatch[4]}%`
-  } else {
-    let hex = color.match(/^#([\da-f]{3}|[\da-f]{6})$/i)?.[1]
-    let rgb = color.match(/^rgb\(\s*(\d{1,3}%?)\s*[, ]\s*(\d{1,3}%?)\s*[, ]\s*(\d{1,3}%?)\s*\)$/i)
-    let channels
-    if (hex) {
-      if (hex.length == 3) hex = hex.split('').map(channel => channel.repeat(2)).join('')
-      channels = hex.match(/.{2}/g).map(channel => parseInt(channel, 16) / 255)
-    } else if (rgb) {
-      channels = rgb.slice(1).map(channel => channel.endsWith('%') ? parseFloat(channel) / 100 : Number(channel) / 255)
-      if (channels.some(channel => channel > 1)) return ''
-    } else return ''
-    let [r, g, b] = channels
-    let max = Math.max(r, g, b)
-    let min = Math.min(r, g, b)
-    let delta = max - min
-    let lightness = (max + min) / 2
-    let hue = delta == 0 ? 0 : max == r ? ((g - b) / delta) % 6 : max == g ? (b - r) / delta + 2 : (r - g) / delta + 4
-    let saturation = delta == 0 ? 0 : delta / (1 - Math.abs(2 * lightness - 1))
-    hsl = `${((hue * 60 + 360) % 360).toFixed(2)} ${(saturation * 100).toFixed(2)}% ${(lightness * 100).toFixed(2)}%`
-  }
-  return getThemeTokenRules(':host, [data-theme], .light-theme, .dark-theme', {
-    '--x-fg-brand': color,
-    '--color-brand': hsl,
-    '--chat-accent': hsl,
   })
 }
 
@@ -4390,7 +4233,6 @@ function setupConfig({main, onSettingsChanged, onDisabled, onDebugChanged}) {
   function receiveConfigFromContentScript({data: {type, config}}) {
     let initial = type == 'initial'
     let wasEnabled = enabled
-    let wasPro = pro
     let debugChanged = Object.hasOwn(config, 'debug') && config.debug != debug
     if (debugChanged) log('disabling debug mode')
     if (Object.hasOwn(config, 'debug')) debug = config.debug
@@ -4404,9 +4246,6 @@ function setupConfig({main, onSettingsChanged, onDisabled, onDebugChanged}) {
       debugLogTimelineStats = config.debugLogTimelineStats
       log(`${debugLogTimelineStats ? 'en' : 'dis'}abled logging of timeline stats`)
     }
-    if (Object.hasOwn(config, 'subscription')) {
-      pro = config.subscription?.active === true
-    }
 
     /** @type {Set<import("./types").UserSettingsKey>} */
     let changedSettings = new Set()
@@ -4418,11 +4257,6 @@ function setupConfig({main, onSettingsChanged, onDisabled, onDebugChanged}) {
         changedSettings = new Set(keys.filter(key => nextSettings[key] != settings[key]))
       }
       settings = nextSettings
-    }
-
-    let proChanged = pro != wasPro
-    if (initial || proChanged || changedSettings.has('mutedWords') || changedSettings.has('mutedWordsError')) {
-      prepareMutedWords()
     }
 
     if (initial) {
@@ -4440,7 +4274,7 @@ function setupConfig({main, onSettingsChanged, onDisabled, onDebugChanged}) {
         disconnectObservers(pageObservers, 'page')
         disconnectObservers(globalObservers, 'global')
       }
-    } else if (changedSettings.size > 0 || proChanged) {
+    } else if (changedSettings.size > 0) {
       onSettingsChanged?.(changedSettings)
     }
     // Startup and teardown already apply the current debug state
@@ -4717,21 +4551,6 @@ let selectedHomeTabIndex = -1
  * @type {string}
  */
 let separatedTweetsTimelineTitle = null
-
-/**
- * Custom theme CSS for rules in the React Native stylesheet.
- * @type {Map<CSSRule, string>}
- */
-let themeRules = new Map()
-
-/** @type {CSSStyleSheet} */
-let reactNativeStylesheet = null
-
-/**
- * Rebuild theme overrides after a change to the native palette.
- * @type {(reason?: string) => void}
- */
-let refreshThemeRules = () => {}
 
 /** `true` if the user has used the Following "Sort by" menu */
 let userSortedFollowing = false
@@ -5086,7 +4905,7 @@ function observeBodyBackgroundColor() {
     if (lastBackgroundColor != null) {
       log('Background setting changed')
       // This also updates body.HighContrast
-      updateNativePalette('background setting change')
+      updateNativePalette()
     }
     styleEmbed.update()
     lastBackgroundColor = backgroundColor
@@ -5107,9 +4926,9 @@ const styleEmbed = (() => {
   function updateStyles() {
     let media = settings.darkModeTheme == 'dim' && $body.classList.contains('LightsOut') ? 'all' : 'not all'
     let themeCss = getEmbeddedThemeRules(DIM_THEME, $body.classList.contains('HighContrast'))
-    let accentCss = pro ? getEmbeddedCustomAccentRules(settings.customTheme) : ''
+
     for (let {colorStyle, darkModeStyle, notificationStyle} of embeddedStyles) {
-      colorStyle.textContent = accentCss + (settings.revertXBranding ? getEmbeddedBrandingRules() : '')
+      colorStyle.textContent = settings.revertXBranding ? getEmbeddedBrandingRules() : ''
       darkModeStyle.textContent = themeCss
       darkModeStyle.media = media
       notificationStyle.media = settings.hideNotifications != 'ignore' ? 'all' : 'not all'
@@ -5550,7 +5369,7 @@ async function observeReRenderBoundary() {
     observePopups()
     observeSideNavItems()
     if (observingPageChanges) {
-      updateNativePalette('app rerender')
+      updateNativePalette()
       if (currentPagePath) processCurrentPage()
     }
   }, {
@@ -5605,7 +5424,7 @@ function observeReactNativeStylesheet() {
 
   let name = 'React Native stylesheet (for rules being added)'
   globalObservers.get(name)?.disconnect()
-  let sheet = reactNativeStylesheet = $style.sheet
+  let sheet = $style.sheet
   let insertRule = sheet.insertRule
   /** @type {Set<CSSRule>} */
   let pendingRules = new Set()
@@ -5616,11 +5435,8 @@ function observeReactNativeStylesheet() {
       clearTimeout(timeout)
       sheet.insertRule = insertRule
       pendingRules.clear()
-      themeRules.clear()
-      reactNativeStylesheet = null
-      refreshThemeRules = () => {}
       globalObservers.delete(cleanup.name)
-      log(`customTheme: disconnected ${cleanup.name} observer`)
+      log(`disconnected ${cleanup.name} observer`)
     }
   }
   globalObservers.set(cleanup.name, cleanup)
@@ -5635,10 +5451,9 @@ function observeReactNativeStylesheet() {
 
   /**
    * @param {CSSRule} rule
-   * @returns `true` if we found native theme colours in the rule.
    */
   function checkRule(rule) {
-    if (!(rule instanceof CSSStyleRule)) return false
+    if (!(rule instanceof CSSStyleRule)) return
 
     if (fontFamilyRule == null &&
         rule.style.fontFamily?.includes('TwitterChirp') &&
@@ -5653,54 +5468,14 @@ function observeReactNativeStylesheet() {
       log('found filter: blur(30px) rule in React Native stylesheet', filterBlurRule)
       configureDynamicCss()
     }
-
-    let cssRules = []
-    for (let property of rule.style) {
-      let original = rule.style.getPropertyValue(property)
-      let themed = original.replace(/rgba?\(([\d.,\s]+)\)/g, (color, channels) => {
-        let [r, g, b, alpha = '1'] = channels.split(',').map(part => part.trim())
-        let role = nativePalette.rolesByRgb.get([r, g, b].join(','))
-        if (!role) return color
-        let variable = `var(--cpft-theme-${role})`
-        return Number(alpha) == 1 ? variable : `rgb(from ${variable} r g b / ${alpha})`
-      })
-      if (themed == original) continue
-      let selector = rule.selectorText
-      if (property == 'color' || property == 'background-color') {
-        let exclusions = `${Selectors.TWEET_ACTIONS} *`
-        if (property == 'color') exclusions += ', svg'
-        selector += `:where(:not(${exclusions}))`
-      }
-      cssRules.push(`${selector} { ${property}: ${themed} !important; }`)
-    }
-
-    if (cssRules.length == 0) return false
-    themeRules.set(rule, cssRules.join('\n'))
-    return true
   }
 
   function checkRules() {
-    let newCount = 0
-    for (let rule of pendingRules) {
-      if (checkRule(rule)) newCount++
-    }
+    for (let rule of pendingRules) checkRule(rule)
     pendingRules.clear()
-    if (newCount > 0) {
-      log(`customTheme: found ${newCount} new rule${s(newCount)} to override`, {total: themeRules.size})
-      if (settings.customTheme) configureThemeCss()
-    }
   }
 
-  refreshThemeRules = (reason = 'manual') => {
-    clearTimeout(timeout)
-    pendingRules.clear()
-    themeRules.clear()
-    for (let rule of sheet.cssRules) checkRule(rule)
-    log('customTheme: rebuilt theme overrides', {
-      reason, scanned: sheet.cssRules.length, themeRules: themeRules.size,
-    })
-  }
-  refreshThemeRules('initial scan')
+  for (let rule of sheet.cssRules) checkRule(rule)
 }
 
 const observeThemeMeta = (() => {
@@ -7195,109 +6970,15 @@ const configureThemeCss = (() => {
       return
     }
 
-    let customTheme = pro ? settings.customTheme : ''
     let cssRules = []
 
     cssRules.push(`
       body {
-        --cpft-theme-primary: ${customTheme || nativePalette.primary};
+        --cpft-theme-primary: ${nativePalette.primary};
         --cpft-theme-accent: ${nativePalette.accent};
         --cpft-theme-hover: ${nativePalette.hover};
       }
     `)
-    if (pro) {
-      cssRules.push(`
-        .cpft_swatch {
-          cursor: pointer;
-        }
-        .cpft_swatch[hidden] {
-          position: relative;
-          display: flex;
-          align-items: center;
-        }
-        .cpft_swatch > label {
-          width: 45px;
-          height: 45px;
-          border-radius: 9999px;
-        }
-        .cpft_swatch > label > svg {
-          width: 45px;
-          height: 45px;
-        }
-        .cpft_swatch > label > svg circle {
-          ${customTheme && `fill: ${customTheme} !important;`}
-        }
-        .cpft_swatch > label > input {
-          display: none;
-        }
-        .cpft_swatch > div {
-          position: absolute;
-          width: 45px;
-          height: 45px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-        }
-        .cpft_swatch > div > svg {
-          width: 25px;
-          height: 25px;
-          color: #fff;
-          fill: currentcolor;
-        }
-      `)
-    }
-    if (customTheme) {
-      cssRules.push(`
-        body {
-          --cpft-theme-accent: color-mix(in srgb, var(--cpft-theme-primary) 60%, white);
-          --cpft-theme-hover: color-mix(in srgb, var(--cpft-theme-primary) 80%, black);
-        }
-        body.HighContrast.Default {
-          --cpft-theme-accent: color-mix(in srgb, var(--cpft-theme-primary) 30%, white);
-          --cpft-theme-hover: color-mix(in srgb, var(--cpft-theme-primary) 75%, black);
-        }
-        body.HighContrast.LightsOut {
-          --cpft-theme-accent: color-mix(in srgb, var(--cpft-theme-primary) 80%, black);
-          --cpft-theme-hover: color-mix(in srgb, var(--cpft-theme-primary) 80%, black);
-        }
-        /* Hide the active native swatch tick */
-        .DisplaySwatches > div > div {
-          display: none;
-        }
-        /* Apply custom theme */
-        [style*="background-color: ${nativePalette.primary}"]:not(.UseNativeTheme):where(:not(${Selectors.TWEET_ACTIONS} *)) {
-          background-color: var(--cpft-theme-primary) !important;
-        }
-        [style*="background-color: ${nativePalette.hover}"]:not(.UseNativeTheme):where(:not(${Selectors.TWEET_ACTIONS} *)) {
-          background-color: var(--cpft-theme-hover) !important;
-        }
-        [style*="border-color: ${nativePalette.primary}"]:not(.UseNativeTheme) {
-          border-color: var(--cpft-theme-primary) !important;
-        }
-        [style*="color: ${nativePalette.primary}"]:not(.UseNativeTheme):where(:not(svg, ${Selectors.TWEET_ACTIONS} *)) {
-          color: var(--cpft-theme-primary) !important;
-        }
-        /* Spinner */
-        [style*="stroke: ${nativePalette.primary}"] {
-          stroke: var(--cpft-theme-primary) !important;
-        }
-        /* Slider track */
-        div[style="height: 20px; width: 40px;"] > div:first-child,
-        /* Settings font size slider track */
-        div[style="background-color: ${nativePalette.accent};"]:where(:not(${Selectors.TWEET_ACTIONS} *)) {
-          background-color: var(--cpft-theme-accent) !important;
-        }
-        /* Tweet length circle in editor */
-        [data-testid="countdown-circle"] circle[stroke-dasharray] {
-          stroke: var(--cpft-theme-primary) !important;
-        }
-      `)
-      // Preserve rule order when applying theme overrides
-      for (let rule of reactNativeStylesheet?.cssRules || []) {
-        let override = themeRules.get(rule)
-        if (override) cssRules.push(override)
-      }
-    }
 
     if (debug) {
       cssRules.push(`
@@ -8372,10 +8053,6 @@ function onIndividualTweetTimelineChange($timeline, seen, options) {
         }
       }
 
-      if (!hideItem && mutedWords) {
-        hideItem = shouldMuteTweet($tweet)
-      }
-
       if (!hideItem && settings.restoreLinkHeadlines) {
         restoreLinkHeadline($tweet)
       }
@@ -8670,10 +8347,6 @@ function onTimelineChange($timeline, page, seen, options = {}) {
       }
 
       if (!hideItem && shouldHideContentDisclosure($tweet)) hideItem = true
-
-      if (!hideItem && mutedWords) {
-        hideItem = shouldMuteTweet($tweet)
-      }
 
       if (!hideItem && settings.restoreLinkHeadlines) {
         restoreLinkHeadline($tweet)
@@ -9354,15 +9027,6 @@ function shouldHideSharedTweet(config, page) {
   }
 }
 
-/** @param {HTMLElement} $tweet */
-function shouldMuteTweet($tweet) {
-  // Quoted Tweets also have tweetText
-  for (let $tweetText of $tweet.querySelectorAll('[data-testid="tweetText"]')) {
-    if (hasMutedWord($tweetText.textContent)) return true
-  }
-  return false
-}
-
 function tweakCallsPage() {
   let styles = styleEmbed('[data-testid="xcallsRemoteHost"]', ':is([data-xcalls-root], [data-xcalls-portal])')
   let name = 'Calls page styles'
@@ -9462,87 +9126,6 @@ async function observeSettingsNavRerenderBoundary(onRerender) {
 }
 
 function tweakDisplaySettingsPage() {
-  async function addCustomThemeSwatch() {
-    if (!pro || !isOnDisplaySettingsPage()) return
-    let $swatchGroup = await getElement('[role="radiogroup"]', {
-      name: 'swatches',
-    })
-    if (!$swatchGroup) return
-    $swatchGroup.classList.add('DisplaySwatches')
-    if (!$swatchGroup.hasAttribute('cpft-swatches-tagged')) {
-      function clearCustomTheme() {
-        if (settings.customTheme) {
-          settings.customTheme = ''
-          configureThemeCss()
-          storeConfigChanges({settings: {customTheme: ''}})
-        }
-      }
-      let $swatches = Array.from($swatchGroup.querySelectorAll(':scope > div'))
-      for (let $swatch of $swatches) {
-        $swatch.addEventListener('click', clearCustomTheme)
-      }
-      let cleanup = {
-        name: 'native swatch click handlers',
-        disconnect() {
-          for (let $swatch of $swatches) {
-            $swatch.removeEventListener('click', clearCustomTheme)
-          }
-          pageObservers.delete(cleanup.name)
-        }
-      }
-      pageObservers.set(cleanup.name, cleanup)
-      for (let $styledElement of $swatchGroup.querySelectorAll('[style]')) {
-        $styledElement.classList.add('UseNativeTheme')
-      }
-      $swatchGroup.setAttribute('cpft-swatches-tagged', '')
-    }
-    let $h2 = $swatchGroup.parentElement.parentElement.previousElementSibling.querySelector('h2')
-    if (!$h2) return
-    let $customThemeSwatch = $h2.querySelector('.cpft_swatch')
-    if ($customThemeSwatch) return
-    let swatchColor = settings.customTheme || nativePalette.primaryHex
-    if (swatchColor.length == 4) {
-      swatchColor = `#${swatchColor.slice(1).split('').map(c => c.repeat(2)).join('')}`
-    }
-    $h2.insertAdjacentHTML('beforeend', `<div class="cpft_swatch" hidden>
-      <label>
-        <svg viewBox="0 0 24 24">
-          <defs>
-            <linearGradient id="rainbow" x1="100%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%"   stop-color="#FF0000" />
-              <stop offset="20%"  stop-color="#FFA500" />
-              <stop offset="40%"  stop-color="#FFFF00" />
-              <stop offset="60%"  stop-color="#00FF00" />
-              <stop offset="80%"  stop-color="#0000FF" />
-              <stop offset="100%" stop-color="#EE82EE" />
-            </linearGradient>
-          </defs>
-          <circle cx="12" cy="12" r="10.3" fill="url(#rainbow)">
-        </svg>
-        <input type="color" value="${swatchColor}">
-      </label>
-      <div>
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <g>
-            <path stroke="#000" stroke-width="0.5" stroke-linejoin="round" stroke-linecap="round" d="M22.21 2.793c-1.22-1.217-3.18-1.26-4.45-.097l-10.17 9.32C5.02 12.223 3 14.376 3 17v5h5c2.62 0 4.78-2.022 4.98-4.593L22.3 7.239c1.17-1.269 1.12-3.229-.09-4.446zM8 20H5v-3c0-1.657 1.34-3 3-3s3 1.343 3 3-1.34 3-3 3zM20.83 5.888l-8.28 9.033c-.5-1.09-1.38-1.971-2.47-2.47l9.03-8.28c.48-.44 1.22-.424 1.68.036s.48 1.201.04 1.681z">
-          </g>
-        </svg>
-      </div>
-    </div>
-    `)
-    $customThemeSwatch = $h2.querySelector('.cpft_swatch')
-    let $color = $customThemeSwatch.querySelector('input')
-    $customThemeSwatch.addEventListener('click', () => $color.click())
-    $color.addEventListener('input', () => {
-      settings.customTheme = $color.value
-      configureThemeCss()
-      storeConfigChanges({settings: {customTheme: $color.value}})
-    })
-  }
-
-  addCustomThemeSwatch()
-  if (pro) observeSettingsNavRerenderBoundary(addCustomThemeSwatch)
-
   if (desktop) {
     observeElement($html, () => {
       if (!$html.style.fontSize) return
@@ -9550,7 +9133,6 @@ function tweakDisplaySettingsPage() {
       if ($html.style.fontSize != fontSize) {
         fontSize = $html.style.fontSize
         log(`<html> fontSize has changed to ${fontSize}`)
-        addCustomThemeSwatch()
         configureDynamicCss()
       }
     }, {
@@ -10351,13 +9933,11 @@ function tweakTweetIcon() {
   }
 }
 
-/** @param {string} reason */
-function updateNativePalette(reason) {
+function updateNativePalette() {
   let palette = getThemePaletteFromState()
   if (!palette || palette == nativePalette) return
-  log('customTheme: native palette changed', {primary: palette.primary})
+  log('theme: native palette changed', {primary: palette.primary})
   nativePalette = palette
-  refreshThemeRules(reason)
   configureThemeCss()
 }
 
@@ -10660,7 +10240,7 @@ const COMPOSER_SUBMIT_BUTTON_SELECTOR = `${COMPOSER_SELECTOR} button.bg-btn-prim
 const COMPOSER_TOOLBAR_SELECTOR = `${COMPOSER_SELECTOR} div:has(> [data-truncated-list], > ${CAROUSEL_SELECTOR})`
 const COMPOSE_BUTTON_SELECTOR = ':is(#sidebar-compose-post, button[data-compose-fab="true"])'
 const COMPOSE_ICON_SELECTOR = `${COMPOSE_BUTTON_SELECTOR} svg:is([data-icon="icon-edit-plus"], [data-icon="icon-new-chat"])`
-const DESKTOP_NAV_CONTAINER_SELECTOR = 'body > div > div.hidden[class~="sm:block"]'
+const DESKTOP_NAV_CONTAINER_SELECTOR = '[data-app-frame-nav]'
 const DESKTOP_NAV_SELECTOR = 'nav:has(> a[href="/home"])'
 const EMBED_ACCENT_TOKENS = ['--x-fg-brand', '--x-fg-on-brand', '--x-btn-brand', '--x-btn-brand-hover', '--x-btn-brand-pressed']
 const FOCUSED_TWEET_SELECTOR = ':is([data-navigation-stop][tabindex="-1"], [data-cpft-focused-tweet]):has(> article)'
@@ -11088,9 +10668,6 @@ function processCurrentPage() {
 
   if (type == 'QuoteTweets' || type == 'TweetEngagement') {
     tweakTweetEngagementPage()
-    if (type == 'QuoteTweets' && mutedWords) observePageTimeline({onItemsChanged($items) {
-      for (let $item of $items) $item.classList.toggle('HiddenTweet', shouldMuteTweet($item))
-    }})
   } else if (type == 'Explore') {
     tweakExplorePage()
   } else if (type == 'HomeTimeline') {
@@ -11378,7 +10955,7 @@ const configureBranding = (() => {
   function observeDesktopSidebar() {
     let $container = document.querySelector(DESKTOP_NAV_CONTAINER_SELECTOR)
     if (!$container) return
-    // The sm:block wrapper survives sidebar hydration
+
     observeElement($container, configureBranding, {
       name: desktopSidebarObserverName,
       observers: globalObservers,
@@ -12534,6 +12111,24 @@ const configureCss = (() => {
         }
       `)
     }
+    if (desktop && settings.hideAccountSwitcher) {
+      let accountSwitcher = `${DESKTOP_NAV_CONTAINER_SELECTOR} [data-slot="xds-menu-trigger"]:has(.x-avatar)`
+      hideCssSelectors.push(
+        `${accountSwitcher} > :first-child`,
+        `${accountSwitcher} > :last-child > :first-child`,
+      )
+      cssRules.push(`
+        ${accountSwitcher} {
+          width: max-content !important;
+          margin-inline-start: auto !important;
+        }
+        ${accountSwitcher} > :last-child {
+          flex: none !important;
+          opacity: 1 !important;
+          translate: none !important;
+        }
+      `)
+    }
     if (settings.removeSidebarPanelGradients) {
       cssRules.push(`
         ${sidebarSections} { background-image: none !important; }
@@ -12572,7 +12167,7 @@ const configureCss = (() => {
       hideCssSelectors.push(`${navItems}[href$="/communities"]`)
     }
     if (settings.hideComposeTweet) {
-      hideCssSelectors.push(desktop ? '#sidebar-compose-post' : 'body > div > div > button[data-compose-fab="true"]')
+      hideCssSelectors.push(desktop ? '#sidebar-compose-post' : 'button[data-compose-fab="true"]')
     }
     if (settings.hideConnectNav) {
       hideCssSelectors.push(`${navItems}[href="/i/connect_people"]`)
@@ -12581,11 +12176,14 @@ const configureCss = (() => {
       hideCssSelectors.push(`${navItems}[href="/i/jf/creators/studio"]`)
     }
     if (desktop && settings.hideExploreNav) {
-      // Resize can empty the sidebar, and navigation can remove it
-      let sidebar = settings.hideExploreNavWithSidebar
-        ? `body${settings.fullWidthContent ? `:not(${fullWidthPages})` : ''}:has(> div > div > main + aside > *) `
-        : ''
-      hideCssSelectors.push(`${sidebar}${navItems}[href="/explore"]`)
+      if (settings.hideExploreNavWithSidebar) {
+        let sidebar = `body${settings.fullWidthContent ? `:not(${fullWidthPages})` : ''} [data-app-frame]:has(main + aside > *)`
+        cssRules.push(`
+          @media (min-width: 1024px) {
+            ${sidebar} ${navItems}[href="/explore"] { display: none !important; }
+          }
+        `)
+      } else hideCssSelectors.push(`${navItems}[href="/explore"]`)
     }
     if (settings.defaultToFollowing && settings.hideForYouTimeline) {
       hideCssSelectors.push('body.HomeTimeline header[data-page-header] [role="tab"][data-pinned-timeline="for-you"]')
@@ -12688,8 +12286,8 @@ const configureCss = (() => {
     if (desktop && settings.hideLiveBroadcasts) {
       hideCssSelectors.push('section:has(> [data-fleetline-rows])')
     }
-    if (mobile && settings.hideLiveBroadcastBar) {
-      hideCssSelectors.push(`header[data-page-header] ${CAROUSEL_SELECTOR}:has(a:is([href^="/i/broadcasts/"], [href^="/i/spaces/"]))`)
+    if (settings.hideLiveBroadcastBar) {
+      hideCssSelectors.push(`header[data-page-header] ${CAROUSEL_SELECTOR}:has(a:is([href^="/i/broadcasts/"], [href^="/i/spaces/"]), [role="list"] > [role="listitem"] [role="status"])`)
     }
     if (settings.hideSeeNewTweets) {
       hideCssSelectors.push('main [role="status"]:has(button[aria-keyshortcuts="."])')
@@ -13223,13 +12821,31 @@ function createIndividualTweetTimelineProcessor(tweetPath = currentPagePath) {
   let timelineId = ''
   let op = /^\/([a-zA-Z\d_]{1,20})\/status\//.exec(tweetPath)?.[1]?.toLowerCase()
   let classifications = new WeakMap()
-  let focusedTargets = []
+  let $observedCard = null
+  let focusedTargets = null
   let cleanupFocused = null
+  let focusedObserver = null
   function cleanup() {
+    focusedObserver?.disconnect()
+    focusedObserver = null
+    $observedCard = null
     cleanupFocused?.()
     cleanupFocused = null
-    focusedTargets = []
+    focusedTargets = null
   }
+
+  function updateFocused() {
+    let $article = $observedCard.querySelector(':scope > article')
+    if ($article && !$observedCard.matches(FOCUSED_TWEET_SELECTOR)) return cleanup()
+    let $time = getFocusedTweetTimestamp($observedCard, tweetPath)
+    let $actions = getFocusedTweetActions($observedCard)
+    if (focusedTargets && focusedTargets.$article == $article &&
+        focusedTargets.$time == $time && focusedTargets.$actions == $actions) return
+    cleanupFocused?.()
+    focusedTargets = {$article, $time, $actions}
+    cleanupFocused = $article ? tweakFocusedTweet($observedCard, tweetPath, readState) : null
+  }
+
   /** @type {Record<string, import("./types").TimelineItemType>} */
   let replyTypes = {
     '#icon-verified-premium-color': 'BLUE_REPLY',
@@ -13294,13 +12910,20 @@ function createIndividualTweetTimelineProcessor(tweetPath = currentPagePath) {
       processTweet($item, cached, $tweet, changed)
     }
 
-    let targets = $focused ? [$focused, $focused.querySelector(':scope > article'),
-      getFocusedTweetTimestamp($focused, tweetPath), getFocusedTweetActions($focused)] : []
-    if (targets.length != focusedTargets.length || targets.some(($target, i) => $target != focusedTargets[i])) {
-      cleanup()
-      focusedTargets = targets
-      if ($focused) cleanupFocused = tweakFocusedTweet($focused, tweetPath, readState)
+    // Keep watching the same card if replies arrive while its article is being replaced
+    if (!$focused && $observedCard && $items.some($item => $item.contains($observedCard))) {
+      $focused = $observedCard
     }
+    if ($focused != $observedCard) {
+      cleanup()
+      if ($focused) {
+        $observedCard = $focused
+        focusedObserver = observeElement($focused, () => {
+          if (enabled && $observedCard == $focused && $focused.isConnected && syncPageUrl()) updateFocused()
+        }, 'focused tweet content')
+      }
+    }
+    if ($focused) updateFocused()
     return {processed, cleanup}
 
     function processTweet($item, cached, $tweet, changed) {
@@ -13327,7 +12950,7 @@ function createIndividualTweetTimelineProcessor(tweetPath = currentPagePath) {
       let hidden = unavailable && reply
       hidden ||= settings.hidePremiumUpsells && type == 'PREMIUM_UPSELL'
       hidden ||= settings.hideAiTweets && reply && isAi && !own
-      hidden ||= mutedWords && shouldMuteTweet($item)
+
       // Exempt ancestors/focus and groups whose initial reply is by OP/self
       if (reply && author && !isOp && !isUser && ['TWEET', 'QUOTE_TWEET'].includes(type)) {
         if (user?.verifiedType == 'Business') type = 'BUSINESS_REPLY'
@@ -13386,10 +13009,20 @@ function getTimelineItemContent($item) {
  */
 function getTimelineItemType($item, conversation = currentPageType == 'Tweet') {
   $item = getTimelineItemContent($item)
-  // Suggested-user modules combine profile cards with a heading or connect-people footer
   if ($item.querySelector(':scope > [data-href]:not(:has(article)) .x-avatar') &&
       ($item.querySelector(':scope > a:is([href="/i/connect_people"], [href^="/i/connect_people?"])') ||
        $item.querySelector(':scope > div:not([data-href]) h2'))) return 'WHO_TO_FOLLOW'
+  if (currentPageType == 'Notifications') {
+    let $summary = $item.querySelector(':scope > article[aria-labelledby]')
+    let $icon = $summary?.querySelector(':scope > div > div > [data-icon]')
+    let icon = $icon?.getAttribute('data-icon')
+    if (icon == 'icon-person-fill') return 'NOTIFICATION_FOLLOW'
+    if (icon == 'icon-lists-fill') return 'NOTIFICATION_LIST'
+    if (icon == 'icon-repost-fill') return 'NOTIFICATION_RETWEET'
+    if (icon == 'icon-heart-fill') return 'NOTIFICATION_LIKE'
+    if (icon == 'icon-notifications-recommendation-color') return 'NOTIFICATION_RECOMMENDATION'
+    if ($summary) return 'UNKNOWN'
+  }
   if (conversation && $item.matches(FOCUSED_TWEET_SELECTOR)) return 'FOCUSED_TWEET'
   if (conversation && $item.children.length > 1 &&
       $item.children[0].querySelector('h2') && !$item.children[0].querySelector('article') &&
@@ -13400,14 +13033,6 @@ function getTimelineItemType($item, conversation = currentPageType == 'Tweet') {
   if (conversation && !$item.hasAttribute('data-href') && $item.children.length > 0) {
     let replyType = getTweetType($item.children[0])
     if (replyType != null) return $item.children.length > 1 ? 'THREAD' : replyType
-  }
-  if (currentPageType == 'Notifications') {
-    // Notification summaries put the event icon before the actors and preview
-    let icon = $item.querySelector('[data-icon]')?.getAttribute('data-icon')
-    if (icon == 'icon-person-fill') return 'NOTIFICATION_FOLLOW'
-    if (icon == 'icon-repost-fill') return 'NOTIFICATION_RETWEET'
-    if (icon == 'icon-heart-fill') return 'NOTIFICATION_LIKE'
-    if (icon == 'icon-sparkles') return 'NOTIFICATION_RECOMMENDATION'
   }
   if ($item.children.length > 1 &&
       Array.from($item.children).every($tweet => ['TWEET', 'QUOTE_TWEET'].includes(getTweetType($tweet)))) {
@@ -13485,15 +13110,6 @@ function hasAiDisclosure($tweet) {
   return Array.from(icons).some($icon => $icon.closest('article') == $body)
 }
 
-/** @param {Element} $tweet */
-function shouldMuteTweet($tweet) {
-  // Include quoted text, but exclude the reply composer inside focused Tweets
-  for (let $text of $tweet.querySelectorAll('article div[dir="auto"][class~="whitespace-pre-wrap"]:not(form *)')) {
-    if (hasMutedWord($text.textContent)) return true
-  }
-  return false
-}
-
 /**
  * Filter ordinary feed items.
  * @param {Element[]} $items
@@ -13520,7 +13136,6 @@ function processTimelineItems($items, timelineId) {
     if (type == 'WHO_TO_FOLLOW') hidden = settings.hideSuggestedContentTimeline
     if (type == 'INLINE_PROMPT') hidden = settings.hideInlinePrompts
     if (type == 'PREMIUM_UPSELL') hidden = settings.hidePremiumUpsells
-    hidden ||= mutedWords && shouldMuteTweet($item)
     $item.classList.toggle('HiddenAd', ad)
     $item.classList.toggle('HiddenTweet', hidden)
   }
@@ -14234,12 +13849,21 @@ function restoreFocusedTweetMetrics($focused, tweetPath, readState) {
   }
 }
 
-/** @param {Element} $focused
+/** @param {string} [tweetPath] */
+function focusedTweetTimestampSelector(tweetPath) {
+  let href = tweetPath
+    ? `:is([href=${JSON.stringify(tweetPath)}], [href=${JSON.stringify(tweetPath + '/history')}])`
+    : '[href*="/status/"]'
+  return `a${href}:not([aria-hidden="true"])`
+}
+
+/**
+ * @param {Element} $focused
  * @param {string} tweetPath
  */
 function getFocusedTweetTimestamp($focused, tweetPath) {
   let $article = $focused.querySelector(':scope > article')
-  return Array.from($focused.querySelectorAll(`a:is([href=${JSON.stringify(tweetPath)}], [href=${JSON.stringify(tweetPath + '/history')}]):not([aria-hidden="true"])`))
+  return Array.from($focused.querySelectorAll(focusedTweetTimestampSelector(tweetPath)))
     .find($link => $link.closest('article') == $article) || null
 }
 
@@ -14300,19 +13924,34 @@ function configureReplySort(tweetPath) {
 }
 
 /**
- * Apply focused tweaks to the loading card before it becomes a virtualized row.
+ * Apply focused Tweet tweaks until the timeline takes ownership of the card.
  * @param {Element} $container
  * @param {{tweetPath?: string, isCurrent: () => boolean}} options
  */
 function observeInitialFocusedTweet($container, {tweetPath, isCurrent}) {
   let waits = new Map()
   let $focused = null
+  let $timestamp = null
   let cleanup = () => {}
   let observer = observeElement($container, update, 'initial focused content')
   let binding = 0
-  let href = tweetPath ? `:is([href=${JSON.stringify(tweetPath)}], [href=${JSON.stringify(tweetPath + '/history')}])` : '[href*="/status/"]'
-  // The loading card has a timestamp, but is not yet a timeline row or a quote
-  let selector = `article a${href}:not([aria-hidden="true"], li[data-index] a, [data-slot="embedded-tweet-frame"] a, article article a)`
+  let selector = focusedTweetTimestampSelector(tweetPath)
+  let permalink = /^(\/[a-zA-Z\d_]{1,20}\/status\/\d+)(?:\/history)?\/?$/
+  let managedTimeline = ':is([id^="urt:"], [data-cpft-timeline])'
+
+  function isInitialTimestamp($time) {
+    if (!tweetPath && !permalink.test($time.getAttribute('href'))) return false
+    let $article = $time.closest('article')
+    if (!$article || $article.parentElement?.closest('article')) return false
+    if ($time.closest('[data-slot="embedded-tweet-frame"]')) return false
+    if (!$time.closest('li[data-index]')) return true
+    return !$time.closest(managedTimeline) && $article.parentElement?.matches(FOCUSED_TWEET_SELECTOR)
+  }
+
+  function findTimestamp() {
+    return Array.from($container.querySelectorAll(selector)).find(isInitialTimestamp) || null
+  }
+
   function disconnect() {
     binding++
     observer.disconnect()
@@ -14321,27 +13960,29 @@ function observeInitialFocusedTweet($container, {tweetPath, isCurrent}) {
     cleanup = () => {}
     $focused?.removeAttribute('data-cpft-focused-tweet')
     $focused = null
+    $timestamp = null
   }
   function update() {
     if (!enabled || !$container.isConnected || !isCurrent()) {
       disconnect()
       return
     }
-    if ($focused?.isConnected && $container.contains($focused) && !$focused.closest('li[data-index]')) {
-      $focused.classList.toggle('HiddenTweet', Boolean(mutedWords && shouldMuteTweet($focused)))
+    if ($timestamp?.isConnected && $focused.contains($timestamp) && $container.contains($focused) &&
+        (!$focused.closest('li[data-index]') || !$focused.closest(managedTimeline))) {
       return
     }
     disconnect()
     let generation = binding
     function apply($time) {
-      if (!$time?.isConnected || generation != binding || !enabled || !isCurrent() || !$container.contains($time) || !$time.matches(selector)) return
-      let path = /^(\/[a-zA-Z\d_]{1,20}\/status\/\d+)(?:\/history)?\/?$/.exec($time.getAttribute('href'))?.[1]
+      if (!$time?.isConnected || generation != binding || !enabled || !isCurrent() || !$container.contains($time) ||
+          !$time.matches(selector) || !isInitialTimestamp($time)) return
+      let path = permalink.exec($time.getAttribute('href'))?.[1]
       let $card = $time.closest('article')?.parentElement
       if (!path || !$card) return
       $focused = $card
+      $timestamp = $time
       $focused.setAttribute('data-cpft-focused-tweet', '')
-      $focused.classList.toggle('HiddenTweet', Boolean(mutedWords && shouldMuteTweet($focused)))
-      // Temporary loading-card observation ends when the timeline takes over
+      // Temporary observation ends when the timeline takes over
       observer.observe($container, {childList: true, subtree: true})
       let cleanupFocused = tweakFocusedTweet($focused, path, createConversationStateReader())
       let mediaGrid = settings.tweetMediaGrid ? createTweetMediaGrid($focused, path, {isCurrent}) : null
@@ -14352,11 +13993,11 @@ function observeInitialFocusedTweet($container, {tweetPath, isCurrent}) {
         cleanupFocused()
       }
     }
-    let $time = $container.querySelector(selector)
+    let $time = findTimestamp()
     if ($time) apply($time)
     else {
-      if ($container.querySelector(`li[data-index] ${FOCUSED_TWEET_SELECTOR}`)) return
-      getElement(selector, {context: /** @type {HTMLElement} */ ($container), name: 'initial focused timestamp', observers: waits}).then(apply)
+      if ($container.querySelector(`${managedTimeline} li[data-index] ${FOCUSED_TWEET_SELECTOR}`)) return
+      getElement(findTimestamp, {context: /** @type {HTMLElement} */ ($container), name: 'initial focused timestamp', observers: waits}).then(apply)
     }
   }
   update()
@@ -14400,6 +14041,9 @@ function tweakHomeTimelinePage() {
   let switchingToFollowing = false
   let $waitingHeader = null
   let tabWait = 0
+  let tabObserver = Object.assign(new MutationObserver(() => {
+    if ($content) tweakTimelineTabs($content)
+  }), {name: 'Home tabs'})
 
   function cancelTabWait() {
     tabWait++
@@ -14541,6 +14185,7 @@ function tweakHomeTimelinePage() {
       refreshHomeTimeline = null
       $content = null
       cancelTabWait()
+      tabObserver.disconnect()
       $tabs?.removeEventListener('click', onTabClick, true)
       $tabs?.removeEventListener('keydown', onTabKeyDown, true)
       $tabs?.removeEventListener('pointerdown', onTabPointerDown, true)
@@ -14552,6 +14197,23 @@ function tweakHomeTimelinePage() {
   })
 
   function tweakTimelineTabs($content) {
+    tabObserver.disconnect()
+    try {
+      updateTimelineTabs($content)
+    } finally {
+      if (enabled && $content.isConnected && currentPagePath == '/home' && getPageLocation().pathname == '/home') {
+        let $header = $content.querySelector(':scope > header[data-page-header]')
+        if ($header) {
+          tabObserver.observe($header, {childList: true})
+          // Catch tablist replacements within this section without observing the Live bar
+          let $tabSection = Array.from($header.children).find($child => $child.contains($tabs))
+          if ($tabSection) tabObserver.observe($tabSection, {childList: true, subtree: true})
+        }
+      }
+    }
+  }
+
+  function updateTimelineTabs($content) {
     if (!enabled || currentPagePath != '/home' || getPageLocation().pathname != '/home') return
     let $header = $content.querySelector(':scope > header[data-page-header]')
     if ($waitingHeader && $waitingHeader != $header) cancelTabWait()
@@ -14572,7 +14234,7 @@ function tweakHomeTimelinePage() {
       $tabs?.addEventListener('mousedown', onTabPointerDown, true)
     }
     if (!$tabs) return
-    // Home content changes and the Following readiness wait drive tab setup
+    if ($newTab && $newTab.parentElement != $tabs) removeTab()
     restoreNativeSelection()
     let $selected = $tabs.querySelector('[role="tab"][aria-selected="true"]:not(#cpftSeparatedTweetsTab)')
     // Only For you and Following have native timeline identifiers

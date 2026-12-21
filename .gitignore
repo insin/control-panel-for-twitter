@@ -2,15 +2,13 @@
 .scratch/
 browser_action.html
 dist/
-manifest.json
+/manifest.json
 node_modules/
 promo/*.png
 !promo/app-store.png
-safari/Generated/
 scripts/locales/base-translations.json
 scripts/locales/json/
 scripts/locales/locales.js
 scripts/locales/old/
 scripts/translations.json
-web-ext-config.js
 wip/

@@ -1,12 +1,6 @@
 import { createFeatureSearchController } from './shared/feature-search-controller.js'
-import {
-  get,
-  OPEN_APP_MESSAGE,
-  SYNC_SETTINGS_CHANGED_MESSAGE,
-  sendMessage,
-  set,
-  setSettings,
-} from './shared/settings.js'
+import { detectBrowser, resolveOptionsStyle } from './shared/options-theme.js'
+import { get, set, setSettings } from './shared/settings.js'
 import { isObject } from './shared/settings-schema.js'
 import { createSettingsTransferController } from './shared/settings-transfer-controller.js'
 
@@ -16,32 +10,20 @@ import { settingsTransfer } from './schemas.js'
 import './shared/options-components.js'
 
 const $body = document.body
-$body.classList.toggle('v5', Number(chrome.runtime.getManifest().version.split('.')[0]) >= 5)
 document.getElementById('version').textContent = `v${chrome.runtime.getManifest().version}`
 const isBrowserAction = $body.classList.contains('browserAction')
 
 //#region Theme hooks
-/** @type {'chrome' | 'edge' | 'firefox' | 'ios' | 'mac'} */
-const browser = (() => {
-  const ua = navigator.userAgent.toLowerCase()
-  if (ua.includes('firefox')) return 'firefox'
-  else if (ua.includes('edg/')) return 'edge'
-  else if (ua.includes('safari') && !ua.includes('chrome'))
-    return ua.includes('iphone') || ua.includes('ipad') ? 'ios' : 'mac'
-  return 'chrome'
-})()
-/** @type {typeof browser | 'legacy'} */
+const browser = detectBrowser()
+/** @type {import('./shared/options-theme').OptionsStyle} */
 let theme = browser
 $body.classList.add(`browser-${browser}`, theme)
 
 function updateOptionsStyle() {
-  const selected = config.optionsStyle
-  const next = ['chrome', 'edge', 'firefox', 'ios', 'mac', 'legacy'].includes(selected)
-    ? selected
-    : browser
+  const next = resolveOptionsStyle(config.optionsStyle, browser)
   if (next == theme) return
   $body.classList.remove(theme)
-  theme = /** @type {typeof theme} */ (next)
+  theme = next
   $body.classList.add(theme)
 }
 //#endregion
@@ -54,15 +36,12 @@ for (const translationId of [
   'advancedOptions',
   'appearanceOptions',
   'backupAndRestoreOptions',
-  'customTheme',
   'developerOptions',
   'features',
   'featuresDisabledInfo',
   'hideNavigationItemsOptions',
   'homeTimelineOptions',
   'mediaOptions',
-  'mutedWords',
-  'mutedWordsInfo',
   'needMoreRoom',
   'openInTabLink',
   'otherPagesOptions',
@@ -99,7 +78,6 @@ for (const amount of [1_000, 10_000, 100_000, 1_000_000]) {
 }
 //#endregion
 
-document.querySelector('#customThemeInfo').innerHTML = chrome.i18n.getMessage('customThemeInfo')
 for (const id of ['featureSearchToggle', 'featureSearchInput']) {
   document.getElementById(id).setAttribute('aria-label', chrome.i18n.getMessage('searchFeatures'))
 }
@@ -126,7 +104,6 @@ const INTERNAL_CONFIG_FORM_KEYS = [
   'debugLogGetElementStats',
   'debugLogTimelineStats',
   'optionsStyle',
-  'syncSettings',
 ]
 /** @type {Set<string>} */
 const INTERNAL_CONFIG_FORM_KEYSET = new Set(INTERNAL_CONFIG_FORM_KEYS)
@@ -140,7 +117,6 @@ const defaultConfig = {
   debugLogTimelineStats: false,
   enabled: true,
   optionsStyle: 'automatic',
-  syncSettings: true,
   tab: 'features',
   // Default based on the platform if the oage script hasn't run yet
   lastLayout: /(Android|iP(ad|hone))/.test(navigator.userAgent) ? 'mobile' : 'desktop',
@@ -168,12 +144,6 @@ const $collapsibleLabels = document.querySelectorAll(
   'section.labelled.collapsible > label[data-collapse-id]',
 )
 const $customCss = /** @type {HTMLTextAreaElement} */ (document.querySelector('textarea#customCss'))
-const $customThemeInput = /** @type {HTMLInputElement} */ (
-  document.querySelector('input[name="customTheme"]')
-)
-const $displaySettingsLink = /** @type {HTMLAnchorElement} */ (
-  document.querySelector('#customThemeInfo a')
-)
 const $enabledLabel = document.querySelector('#enabled')
 const $enabledToggle = document.getElementById('enabledToggle')
 const $exportSettingsButton = document.querySelector('button#exportSettings')
@@ -195,22 +165,7 @@ const $mutedQuotesCount = /** @type {HTMLElement} */ (document.querySelector('#m
 const $mutedQuotesDetails = /** @type {HTMLDetailsElement} */ (
   document.querySelector('details#mutedQuotesDetails')
 )
-const $mutedWords = /** @type {HTMLTextAreaElement} */ (
-  document.querySelector('textarea#mutedWords')
-)
-const $mutedWordsError = document.querySelector('#mutedWordsError')
-const $mutedWordsErrorLine = document.querySelector('#mutedWordsErrorLine')
-const $mutedWordsErrorMessage = document.querySelector('#mutedWordsErrorMessage')
 const $panels = /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('.panel'))
-const $manageProAccount = /** @type {HTMLAnchorElement} */ (
-  document.querySelector('#manageProAccount')
-)
-const $proAccountInfo = /** @type {HTMLDListElement} */ (document.querySelector('#proAccountInfo'))
-const $proAccountSection = /** @type {HTMLElement} */ (document.querySelector('#proAccountSection'))
-const $proSignInInfo = /** @type {HTMLElement} */ (document.querySelector('#proSignInInfo'))
-const $proSignInLink = /** @type {HTMLAnchorElement} */ (document.querySelector('#proSignInLink'))
-const $proSignInSection = /** @type {HTMLElement} */ (document.querySelector('#proSignInSection'))
-const $openDebugTraceButton = document.querySelector('button#openDebugTrace')
 const $saveCustomCssButton = document.querySelector('button#saveCustomCss')
 const $showPremiumReplyFollowersCount = /** @type {HTMLElement} */ (
   document.querySelector('#showPremiumReplyFollowersCount')
@@ -223,7 +178,6 @@ const $featureSearchInput = /** @type {HTMLInputElement} */ (
 )
 const $featureSearchClear = document.getElementById('featureSearchClear')
 const $featureSearchEmpty = document.getElementById('featureSearchEmpty')
-const $syncLastSynced = /** @type {HTMLElement} */ (document.querySelector('#syncLastSynced'))
 const $tablist = /** @type {HTMLElement} */ (document.querySelector('.tabs'))
 const $tabs = Array.from($tablist.querySelectorAll('button'))
 //#endregion
@@ -276,11 +230,6 @@ if (settingsTransferController.exportRequiresTab) {
 //#endregion
 
 //#region Utility functions
-const HEX_RE = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i
-const RGB_RE = /^rgb\(\s*(\d{1,3}%?)\s*[, ]\s*(\d{1,3}%?)\s*[, ]\s*(\d{1,3}%?)\s*\)$/i
-const HSL_RE =
-  /^hsl\(\s*([\d.]+)(deg|rad|grad|turn)?\s*[, ]\s*(\d{1,3})%\s*[, ]\s*(\d{1,3})%\s*\)$/i
-
 function autoResize($textarea) {
   if (!$textarea.offsetParent) return
   if (!$textarea.hasAttribute('data-border-height')) {
@@ -297,53 +246,12 @@ function autoResize($textarea) {
     'px'
 }
 
-/**
- * @param {{r: number, g: number, b: number}} rgb
- */
-function calculateLuminance(rgb) {
-  if (!rgb) return 0
-  // YIQ formula for perceived brightness
-  return (rgb.r * 299 + rgb.g * 587 + rgb.b * 114) / 1000
-}
-
-function debounce(func, delay = 400) {
-  let timeoutId
-  return function (...args) {
-    clearTimeout(timeoutId)
-    timeoutId = setTimeout(() => func.apply(this, args), delay)
-    return () => clearTimeout(timeoutId)
-  }
-}
-
 function formatFollowerCount(num) {
   const numFormat = Intl.NumberFormat(undefined, {
     notation: 'compact',
     compactDisplay: num < 1_000_000 ? 'short' : 'long',
   })
   return numFormat.format(num)
-}
-
-function formatDate(timestamp) {
-  if (!timestamp) return null
-  return new Intl.DateTimeFormat([], { dateStyle: 'medium' }).format(new Date(timestamp))
-}
-
-function formatDateTime(timestamp) {
-  if (!timestamp) return null
-  return new Intl.DateTimeFormat([], { dateStyle: 'medium', timeStyle: 'short' }).format(
-    new Date(timestamp),
-  )
-}
-
-function formatSubscriptionStatus(status) {
-  return status
-    .split('_')
-    .map((word) => word[0].toUpperCase() + word.slice(1))
-    .join(' ')
-}
-
-function formatSubscriptionType(type) {
-  return `${type[0].toUpperCase()}${type.slice(1)}`
 }
 
 /**
@@ -394,144 +302,6 @@ function h(tagName, attributes, ...children) {
   return $el
 }
 
-/**
- * @param {number} h
- * @param {number} s
- * @param {number} l
- */
-function hslToRgb(h, s, l) {
-  s /= 100
-  l /= 100
-  const k = (n) => (n + h / 30) % 12
-  const a = s * Math.min(l, 1 - l)
-  const f = (n) => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)))
-  return {
-    r: Math.round(255 * f(0)),
-    g: Math.round(255 * f(8)),
-    b: Math.round(255 * f(4)),
-  }
-}
-
-/**
- * @param {string} color
- */
-function isValidCustomTheme(color) {
-  // Allow it to be cleared
-  if (!color) return true
-
-  if (HEX_RE.test(color)) {
-    return true
-  }
-
-  const rgbMatch = color.match(RGB_RE)
-  if (rgbMatch) {
-    for (let i = 1; i <= 3; i++) {
-      const value = rgbMatch[i]
-      if (value.endsWith('%')) {
-        const percentage = parseFloat(value)
-        if (Number.isNaN(percentage) || percentage > 100) return false
-      } else if (Number(value) > 255) {
-        return false
-      }
-    }
-    return true
-  }
-
-  const hslMatch = color.match(HSL_RE)
-  if (hslMatch) {
-    const hue = parseFloat(hslMatch[1])
-    if (Number.isNaN(hue)) return false
-    const saturation = Number(hslMatch[3])
-    const lightness = Number(hslMatch[4])
-    if (saturation > 100 || lightness > 100) {
-      return false
-    }
-    return true
-  }
-
-  return false
-}
-
-/**
- * @param {string} hueStr
- * @param {string} unit
- */
-function normalizeHue(hueStr, unit) {
-  let hue = parseFloat(hueStr)
-  unit = unit ? unit.toLowerCase() : 'deg'
-  if (unit == 'rad') {
-    hue = hue * (180 / Math.PI)
-  } else if (unit == 'grad') {
-    hue = (hue / 400) * 360
-  } else if (unit == 'turn') {
-    hue = hue * 360
-  }
-  return ((hue % 360) + 360) % 360
-}
-
-/**
- * @param {string} color
- * @returns {{r: number, g: number, b: number} | null}
- */
-function parseColorToRgb(color) {
-  if (HEX_RE.test(color)) {
-    const hex = color.slice(1)
-    let r, g, b
-    if (hex.length === 3) {
-      r = parseInt(hex[0].repeat(2), 16)
-      g = parseInt(hex[1].repeat(2), 16)
-      b = parseInt(hex[2].repeat(2), 16)
-    } else {
-      r = parseInt(hex.substring(0, 2), 16)
-      g = parseInt(hex.substring(2, 4), 16)
-      b = parseInt(hex.substring(4, 6), 16)
-    }
-    return { r, g, b }
-  }
-
-  const rgbMatch = color.match(RGB_RE)
-  if (rgbMatch) {
-    return {
-      r: parseRgbComponentValue(rgbMatch[1]),
-      g: parseRgbComponentValue(rgbMatch[2]),
-      b: parseRgbComponentValue(rgbMatch[3]),
-    }
-  }
-
-  const hslMatch = color.match(HSL_RE)
-  if (hslMatch) {
-    const h = normalizeHue(hslMatch[1], hslMatch[2])
-    const s = parseFloat(hslMatch[3])
-    const l = parseFloat(hslMatch[4])
-    return hslToRgb(h, s, l)
-  }
-
-  return null
-}
-
-function parseRgbComponentValue(value) {
-  if (value.endsWith('%')) {
-    return (parseFloat(value) / 100) * 255
-  }
-  return Number(value)
-}
-
-function validateMuteRegExps(terms) {
-  const lines = terms.split('\n')
-  for (let i = 0; i < lines.length; i++) {
-    const match = lines[i].trim().match(/^\/(.*)\/$/)
-    if (!match) continue
-    try {
-      new RegExp(match[1])
-    } catch (e) {
-      return {
-        line: i + 1,
-        message: e.message,
-      }
-    }
-  }
-  return null
-}
 //#endregion
 
 //#region Options page functions
@@ -645,18 +415,6 @@ function renderSettingsImportResult(result) {
   )
 }
 
-/**
- * Only allow valid CSS colors.
- */
-function onCustomThemeInput(e) {
-  const customTheme = e.target.value.trim()
-  if (isValidCustomTheme(customTheme) && customTheme != config.settings.customTheme) {
-    config.settings.customTheme = customTheme
-    storeConfigChanges({ settings: { customTheme } })
-    updateDisplay()
-  }
-}
-
 function onFormChanged(/** @type {Event} */ e) {
   if (
     e.target instanceof HTMLTextAreaElement ||
@@ -707,51 +465,6 @@ function onFormChanged(/** @type {Event} */ e) {
   }
   storeConfigChanges(changedConfig)
 }
-
-function onMutedWordsInput() {
-  autoResize($mutedWords)
-  const mutedWords = $mutedWords.value
-  const isEmpty = /^\s*$/.test(mutedWords)
-  if (isEmpty) {
-    if (config.settings.mutedWords) {
-      storeConfigChangesDebounced({ settings: { mutedWords: '', mutedWordsError: false } })
-      clearMutedWordsError()
-    }
-    return
-  }
-
-  const error = validateMuteRegExps(mutedWords)
-  if (error) {
-    cancelPendingMutedWordsError = showMutedWordsErrorDebounced(error)
-    storeConfigChangesDebounced({ settings: { mutedWords, mutedWordsError: true } })
-    return
-  } else {
-    // Immediately hide any error when invalid input becomes valid
-    clearMutedWordsError()
-  }
-
-  storeConfigChangesDebounced({ settings: { mutedWords, mutedWordsError: false } })
-}
-
-function showMutedWordsError({ line, message }) {
-  $mutedWords.classList.add('invalid')
-  $mutedWordsError.removeAttribute('hidden')
-  $mutedWordsErrorMessage.textContent = message
-  $mutedWordsErrorLine.textContent = `:${line}`
-}
-
-const showMutedWordsErrorDebounced = debounce(showMutedWordsError)
-
-function clearMutedWordsError() {
-  $mutedWords.classList.remove('invalid')
-  $mutedWordsError.setAttribute('hidden', '')
-  $mutedWordsErrorMessage.textContent = ''
-  $mutedWordsErrorLine.textContent = ''
-  cancelPendingMutedWordsError?.()
-}
-
-/** @type {() => void} */
-let cancelPendingMutedWordsError
 
 /**
  * Listen for storage changes while the options page is open and update its
@@ -829,10 +542,6 @@ function onToggleCollapse(e) {
   updateDisplay()
 }
 
-function openProApp(path = '/') {
-  sendMessage({ type: OPEN_APP_MESSAGE, path }).catch(() => {})
-}
-
 function saveCustomCss() {
   const customCss = /** @type {HTMLTextAreaElement} */ ($form.elements.namedItem('customCss')).value
   if (config.settings.customCss == customCss) return
@@ -885,20 +594,12 @@ async function storeConfigChanges(changes) {
     if (Object.keys(internalConfig).length > 0) {
       await set(internalConfig)
     }
-    if (Object.hasOwn(internalConfig, 'syncSettings')) {
-      sendMessage({
-        type: SYNC_SETTINGS_CHANGED_MESSAGE,
-        enabled: internalConfig.syncSettings,
-      }).catch(() => {})
-    }
   } catch (e) {
     console.error('[options] error storing config change', e)
   } finally {
     chrome.storage.onChanged.addListener(onStorageChanged)
   }
 }
-
-const storeConfigChangesDebounced = debounce(storeConfigChanges)
 
 function updateCheckboxGroups() {
   for (const [group, checkboxNames] of checkboxGroups.entries()) {
@@ -948,11 +649,9 @@ function updateDisplay() {
   $body.classList.toggle('sortingRepliesByLikes', config.settings.sortReplies == 'liked')
   $body.classList.toggle('restoringTwitterBranding', config.settings.revertXBranding)
   $body.classList.toggle('uninvertedFollowButtons', config.settings.uninvertFollowButtons)
-  $displaySettingsLink.href = 'https://x.com/settings/display'
   const $sensitiveContentInfo = document.getElementById('unblurSensitiveContentInfo')
   $sensitiveContentInfo.classList.add('xweb')
   $sensitiveContentInfo.textContent = chrome.i18n.getMessage('refreshRequired')
-  updateProDisplay()
   $showPremiumReplyFollowersCount.textContent = chrome.i18n.getMessage(
     'showPremiumReplyFollowersCount',
     formatFollowerCount(Number(config.settings.showPremiumReplyFollowersCountAmount)),
@@ -961,61 +660,7 @@ function updateDisplay() {
   updateHideQuotesFromDisplay()
   updateMutedQuotesDisplay()
   updateTabsDisplay()
-  if (config.settings.customTheme) {
-    const rgb = parseColorToRgb(config.settings.customTheme)
-    const luminance = calculateLuminance(rgb)
-    $customThemeInput.style.backgroundColor = config.settings.customTheme
-    $customThemeInput.style.color = luminance > 128 ? 'black' : 'white'
-  } else {
-    $customThemeInput.style.backgroundColor = ''
-    $customThemeInput.style.color = ''
-  }
   featureSearchController.update()
-}
-
-function updateProDisplay() {
-  const { subscription } = config
-  const hasSubscription = subscription != null
-  $proAccountSection.hidden = !hasSubscription
-  $proSignInSection.hidden = hasSubscription
-  document.getElementById('importSettingsInfo').textContent = chrome.i18n.getMessage(
-    $body.classList.contains('v5') && config.token && config.syncSettings
-      ? 'importSettingsSyncedInfo'
-      : 'importSettingsInfo',
-  )
-  $syncLastSynced.textContent = !config.syncSettings
-    ? chrome.i18n.getMessage('syncSettingsDisabledInfo')
-    : config.lastSyncTime
-      ? `Last synced: ${formatDateTime(config.lastSyncTime)}`
-      : 'Last synced: Never'
-
-  if (!subscription) {
-    $proSignInInfo.textContent = config.token
-      ? 'Loading account details…'
-      : 'An Extensions Pro subscription enables Pro options.'
-    $proSignInLink.textContent = config.token ? 'Open Extensions Pro' : 'Sign in to Extensions Pro'
-    return
-  }
-
-  const accountInfo = []
-  if (config.accountEmail) {
-    accountInfo.push(['Email', config.accountEmail])
-  }
-  accountInfo.push(['Plan', formatSubscriptionType(subscription.type)])
-  accountInfo.push(['Status', formatSubscriptionStatus(subscription.status)])
-
-  if (subscription.type == 'lifetime') {
-    accountInfo.push(['Active since', formatDateTime(subscription.createdAt)])
-  } else if (subscription.currentPeriodEnd) {
-    accountInfo.push([
-      subscription.cancelAtPeriodEnd || !subscription.active ? 'Ends' : 'Renews',
-      formatDate(subscription.currentPeriodEnd),
-    ])
-  }
-
-  $proAccountInfo.replaceChildren(
-    ...accountInfo.flatMap(([label, value]) => [h('dt', null, label), h('dd', null, value)]),
-  )
 }
 
 function updateHideQuotesFromDisplay() {
@@ -1161,8 +806,6 @@ function updateTabsDisplay() {
   }
   if (config.tab == 'features') {
     autoResize($customCss)
-  } else if (config.tab == 'pro') {
-    autoResize($mutedWords)
   }
 }
 
@@ -1194,34 +837,13 @@ async function main() {
   })
   document.getElementById('openInTabLink').addEventListener('click', openCustomCssInTab)
   settingsTransferController.connect()
-  $customThemeInput.addEventListener('input', onCustomThemeInput)
-  $displaySettingsLink.addEventListener('click', () => {
-    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-      chrome.tabs.update(tabs[0].id, { url: $displaySettingsLink.href })
-    })
-  })
   $form.addEventListener('change', onFormChanged)
   $hideQuotesFromDetails.addEventListener('toggle', updateHideQuotesFromDisplay)
-  $manageProAccount.addEventListener('click', (e) => {
-    e.preventDefault()
-    openProApp('/account')
-  })
   $mutedQuotesDetails.addEventListener('toggle', updateMutedQuotesDisplay)
-  $mutedWords.addEventListener('input', onMutedWordsInput)
-  $openDebugTraceButton.addEventListener('click', () => {
-    chrome.tabs.create({ url: chrome.runtime.getURL('shared/trace.html') })
-  })
-  $proSignInLink.addEventListener('click', (e) => {
-    e.preventDefault()
-    openProApp()
-  })
   $saveCustomCssButton.addEventListener('click', saveCustomCss)
   for (const $tab of $tabs) {
     $tab.addEventListener('click', onTabClick)
     $tab.addEventListener('keydown', onTabKeyDown)
-  }
-  if (config.settings.mutedWordsError) {
-    showMutedWordsError(validateMuteRegExps(config.settings.mutedWords))
   }
 
   chrome.storage.onChanged.addListener(onStorageChanged)

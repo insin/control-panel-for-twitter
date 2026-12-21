@@ -33,12 +33,6 @@
   "clearFeatureSearch": {
     "message": "Clear search"
   },
-  "customTheme": {
-    "message": "Custom theme colour"
-  },
-  "customThemeInfo": {
-    "message": "Pick a custom colour in your <a>Display settings</a> page"
-  },
   "darkModeTheme": {
     "message": "Dark mode theme"
   },
@@ -371,9 +365,6 @@
   "importSettingsInfo": {
     "message": "Replaces this browser's settings"
   },
-  "importSettingsSyncedInfo": {
-    "message": "Replaces your synced settings across browsers"
-  },
   "invalidJsonFile": {
     "message": "Invalid JSON file: $ERROR$",
     "placeholders": {
@@ -410,12 +401,6 @@
         "example": "1"
       }
     }
-  },
-  "mutedWords": {
-    "message": "Mute words anywhere"
-  },
-  "mutedWordsInfo": {
-    "message": "Hide Tweets containing specific words, phrases, or patterns - one per line"
   },
   "navBaseFontSize": {
     "message": "Use normal navigation text"
@@ -650,12 +635,6 @@
   },
   "sortRepliesInfo": {
     "message": "Sorting by Likes breaks reply ordering due to an X bug"
-  },
-  "syncSettings": {
-    "message": "Sync settings in this browser"
-  },
-  "syncSettingsDisabledInfo": {
-    "message": "Changes stay on this browser while sync is off. Turning it on replaces this browser's settings with your synced settings"
   },
   "themeFollowButtons": {
     "message": "Use theme colour"

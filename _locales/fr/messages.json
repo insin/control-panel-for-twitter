@@ -32,12 +32,6 @@
   "clearFeatureSearch": {
     "message": "Effacer la recherche"
   },
-  "customTheme": {
-    "message": "Couleur de thème personnalisée"
-  },
-  "customThemeInfo": {
-    "message": "Choisissez une couleur personnalisée sur votre page de <a>Paramètres d'Affichage</a>"
-  },
   "darkModeTheme": {
     "message": "Thème du mode sombre"
   },
@@ -368,9 +362,6 @@
   "importSettingsInfo": {
     "message": "Remplace les paramètres de ce navigateur"
   },
-  "importSettingsSyncedInfo": {
-    "message": "Remplace vos paramètres synchronisés dans tous les navigateurs"
-  },
   "invalidJsonFile": {
     "message": "Fichier JSON non valide : $ERROR$",
     "placeholders": {
@@ -404,12 +395,6 @@
         "example": "1"
       }
     }
-  },
-  "mutedWords": {
-    "message": "Masquer les mots n'importe où"
-  },
-  "mutedWordsInfo": {
-    "message": "Masquer les Tweets contenant des mots, expressions ou motifs spécifiques - un par ligne"
   },
   "navBaseFontSize": {
     "message": "Utiliser du texte normal dans la navigation"
@@ -628,12 +613,6 @@
   },
   "sortRepliesInfo": {
     "message": "Le tri par \"J'aime\" perturbe l'ordre des réponses en raison d'un bug de X"
-  },
-  "syncSettings": {
-    "message": "Synchroniser les paramètres dans ce navigateur"
-  },
-  "syncSettingsDisabledInfo": {
-    "message": "Les modifications restent dans ce navigateur lorsque la synchronisation est désactivée. Son activation remplace les paramètres de ce navigateur par vos paramètres synchronisés"
   },
   "themeFollowButtons": {
     "message": "Utiliser la couleur du thème"

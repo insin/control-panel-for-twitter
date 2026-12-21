@@ -1,6 +1,7 @@
 @import url("shared/options-base.css");
 
 /* #region Hiding state */
+body.rweb.desktop .mobile-rweb,
 body.rweb .xweb,
 body.xweb .rweb {
   display: none;
@@ -26,22 +27,9 @@ body:not(.sortingRepliesByLikes) .sortingRepliesByLikes,
 body:not(.uninvertedFollowButtons) .uninvertedFollowButtons {
   display: none;
 }
-
-/* XXX Temporary for v4.99.x */
-body:not(.v5) [data-tab="pro"],
-body:not(.v5) .pro {
-  display: none !important;
-  --feature-search-dependency-display: none;
-}
 /* #endregion */
 
 /* #region Components */
-input[name="customTheme"] {
-  transition:
-    background-color 0.3s,
-    color 0.3s;
-}
-
 :is(#hideQuotesFrom, #mutedQuotes) {
   display: grid;
   gap: 8px;
