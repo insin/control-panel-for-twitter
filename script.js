@@ -14799,8 +14799,15 @@ const xwebMediaFallback = (() => {
     return y > x ? 1 : y < x ? -1 : 0
   }
 
+  // Timelines return an entry's Tweet as `content` or `itemContent`, but xweb's Media tabs only read the latter
+  function normalizeEntry(entry) {
+    if (!entry?.content?.content) return entry
+    let {content: itemContent, ...content} = entry.content
+    return {...entry, content: {...content, itemContent}}
+  }
+
   function tweetOf(entry) {
-    let result = entry?.content?.content?.tweet_results?.result
+    let result = entry?.content?.itemContent?.tweet_results?.result
     return result?.tweet || result
   }
 
@@ -14827,7 +14834,8 @@ const xwebMediaFallback = (() => {
     let entries = []
     for (let ins of timeline.instructions || []) {
       if (ins.__typename == 'TimelinePinEntry' || ins.type == 'TimelinePinEntry') {
-        if (matchesKind(ins.entry, 'Media')) pin = ins.entry
+        let entry = normalizeEntry(ins.entry)
+        if (matchesKind(entry, 'Media')) pin = entry
         continue
       }
       for (let e of ins.entries || []) {
@@ -14835,7 +14843,8 @@ const xwebMediaFallback = (() => {
           if (cursorType(e) == 'Bottom') bottom = e.content.value
         } else if (isTweetEntry(e)) {
           tweetCount++
-          if (mediaTypes(tweetOf(e)).length) entries.push(e)
+          let entry = normalizeEntry(e)
+          if (mediaTypes(tweetOf(entry)).length) entries.push(entry)
         }
       }
     }
@@ -14939,18 +14948,18 @@ const xwebMediaFallback = (() => {
   }
 
   function toGridItem(entry, moduleId) {
-    let content = structuredClone(entry?.content?.content || {})
-    content.display_type = 'MediaGrid'
+    let itemContent = structuredClone(entry?.content?.itemContent || {})
+    itemContent.display_type = 'MediaGrid'
     // Real grid items are plain Tweets; age-gated posts arrive wrapped in
     // TweetWithVisibilityResults, which xweb's grid renderer skips.
-    let results = content.tweet_results
+    let results = itemContent.tweet_results
     let result = results?.result
     if (result?.__typename == 'TweetWithVisibilityResults' && result.tweet) {
       results.result = {...result.tweet, __isTweetResult: 'Tweet'}
     }
     return {
       entry_id: `${moduleId}-${entry.entry_id}`,
-      item: {__typename: 'TimelineTimelineItem', content},
+      item: {__typename: 'TimelineTimelineItem', itemContent},
     }
   }
 
