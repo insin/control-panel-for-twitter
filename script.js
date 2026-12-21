@@ -14015,6 +14015,9 @@ function tweakHomeTimelinePage() {
   let switchingToFollowing = false
   let $waitingHeader = null
   let tabWait = 0
+  let tabObserver = Object.assign(new MutationObserver(() => {
+    if ($content) tweakTimelineTabs($content)
+  }), {name: 'Home tabs'})
 
   function cancelTabWait() {
     tabWait++
@@ -14156,6 +14159,7 @@ function tweakHomeTimelinePage() {
       refreshHomeTimeline = null
       $content = null
       cancelTabWait()
+      tabObserver.disconnect()
       $tabs?.removeEventListener('click', onTabClick, true)
       $tabs?.removeEventListener('keydown', onTabKeyDown, true)
       $tabs?.removeEventListener('pointerdown', onTabPointerDown, true)
@@ -14167,6 +14171,23 @@ function tweakHomeTimelinePage() {
   })
 
   function tweakTimelineTabs($content) {
+    tabObserver.disconnect()
+    try {
+      updateTimelineTabs($content)
+    } finally {
+      if (enabled && $content.isConnected && currentPagePath == '/home' && getPageLocation().pathname == '/home') {
+        let $header = $content.querySelector(':scope > header[data-page-header]')
+        if ($header) {
+          tabObserver.observe($header, {childList: true})
+          // Catch tablist replacements within this section without observing the Live bar
+          let $tabSection = Array.from($header.children).find($child => $child.contains($tabs))
+          if ($tabSection) tabObserver.observe($tabSection, {childList: true, subtree: true})
+        }
+      }
+    }
+  }
+
+  function updateTimelineTabs($content) {
     if (!enabled || currentPagePath != '/home' || getPageLocation().pathname != '/home') return
     let $header = $content.querySelector(':scope > header[data-page-header]')
     if ($waitingHeader && $waitingHeader != $header) cancelTabWait()
@@ -14187,7 +14208,7 @@ function tweakHomeTimelinePage() {
       $tabs?.addEventListener('mousedown', onTabPointerDown, true)
     }
     if (!$tabs) return
-    // Home content changes and the Following readiness wait drive tab setup
+    if ($newTab && $newTab.parentElement != $tabs) removeTab()
     restoreNativeSelection()
     let $selected = $tabs.querySelector('[role="tab"][aria-selected="true"]:not(#cpftSeparatedTweetsTab)')
     // Only For you and Following have native timeline identifiers
