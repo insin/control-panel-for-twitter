@@ -12278,7 +12278,7 @@ const configureCss = (() => {
     if (desktop && settings.hideLiveBroadcasts) {
       hideCssSelectors.push('section:has(> [data-fleetline-rows])')
     }
-    if (mobile && settings.hideLiveBroadcastBar) {
+    if (settings.hideLiveBroadcastBar) {
       hideCssSelectors.push(`header[data-page-header] ${CAROUSEL_SELECTOR}:has(a:is([href^="/i/broadcasts/"], [href^="/i/spaces/"]), [role="list"] > [role="listitem"] [role="status"])`)
     }
     if (settings.hideSeeNewTweets) {

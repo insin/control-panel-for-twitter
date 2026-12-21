@@ -1,6 +1,7 @@
 @import url("shared/options-base.css");
 
 /* #region Hiding state */
+body.rweb.desktop .mobile-rweb,
 body.rweb .xweb,
 body.xweb .rweb {
   display: none;
