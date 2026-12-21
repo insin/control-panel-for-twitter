@@ -12103,6 +12103,24 @@ const configureCss = (() => {
         }
       `)
     }
+    if (desktop && settings.hideAccountSwitcher) {
+      let accountSwitcher = `${DESKTOP_NAV_CONTAINER_SELECTOR} [data-slot="xds-menu-trigger"]:has(.x-avatar)`
+      hideCssSelectors.push(
+        `${accountSwitcher} > :first-child`,
+        `${accountSwitcher} > :last-child > :first-child`,
+      )
+      cssRules.push(`
+        ${accountSwitcher} {
+          width: max-content !important;
+          margin-inline-start: auto !important;
+        }
+        ${accountSwitcher} > :last-child {
+          flex: none !important;
+          opacity: 1 !important;
+          translate: none !important;
+        }
+      `)
+    }
     if (settings.removeSidebarPanelGradients) {
       cssRules.push(`
         ${sidebarSections} { background-image: none !important; }
