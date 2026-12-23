@@ -13541,6 +13541,16 @@ function observeTimelineItems($timeline, timelineId, onItemsChanged, {
       },
     }) : null
 
+  let rowContentObserver = Object.assign(new MutationObserver(mutations => {
+    if (!enabled || !isCurrent()) return
+    let changed = mutations.some(mutation =>
+      mutation.target.parentElement == $list && (
+        Array.from(mutation.addedNodes).some($node => $node.nodeType == 1 && $node.parentElement == mutation.target && !processedItems.has(/** @type {Element} */ ($node))) ||
+        Array.from(mutation.removedNodes).some($node => $node.nodeType == 1 && $node.parentElement?.parentElement != $list && processedItems.has(/** @type {Element} */ ($node)))
+      ))
+    if (changed) processRows(mutations)
+  }), {name: 'timeline row contents'})
+
   function clearItem($item) {
     clearUnavailableTweetContent($item)
     $item.classList.remove('HiddenAd', 'HiddenTweet')
@@ -13550,6 +13560,7 @@ function observeTimelineItems($timeline, timelineId, onItemsChanged, {
   function processRows(mutations = []) {
     if (!enabled || !isCurrent()) return
     let start = Date.now()
+    rowContentObserver.disconnect()
     notificationClasses?.pause()
     let items = []
     for (let $row of $list.children) {
@@ -13571,6 +13582,10 @@ function observeTimelineItems($timeline, timelineId, onItemsChanged, {
     processedItems = nextItems
     notificationClasses?.update(items)
     hiddenRows = syncTimelineRowSizes($list, hiddenRows)
+    // Empty pooled slots can gain Tweet content without changing the list
+    for (let $row of $list.children) {
+      if ($row.matches('li')) rowContentObserver.observe($row, {childList: true})
+    }
     if (debug && debugLogTimelineStats) {
       let categories = {}
       let hiddenCount = 0
@@ -13581,7 +13596,7 @@ function observeTimelineItems($timeline, timelineId, onItemsChanged, {
         hiddenCount++
       }
       let processed = result?.processed ?? changedItems.size
-      log('timeline rows processed', {id: timelineId, mounted: items.length, processed, reused: items.length - processed, hidden: hiddenCount, categories, ms: Date.now() - start})
+      log('timeline rows processed', JSON.stringify({id: timelineId, mounted: items.length, processed, reused: items.length - processed, hidden: hiddenCount, categories, ms: Date.now() - start}))
     }
   }
   let observer = observeElement($list, processRows, {
@@ -13589,6 +13604,7 @@ function observeTimelineItems($timeline, timelineId, onItemsChanged, {
     name: 'timeline rows',
     observers,
     onDisconnect() {
+      rowContentObserver.disconnect()
       notificationClasses?.disconnect()
       mediaGrid?.disconnect()
       cleanupProcessedItems?.()
