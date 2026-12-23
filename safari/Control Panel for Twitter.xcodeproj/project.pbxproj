@@ -241,6 +241,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		00C000012FF0000000000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		03BF7671181D4029B78823C3 /* default-settings.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = "default-settings.js"; path = "../../../default-settings.js"; sourceTree = "<group>"; };
 		2EC95AA9B1875A29820B88CA /* migrations.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = migrations.js; path = ../../../migrations.js; sourceTree = "<group>"; };
 		3DB7E0CFFF554089F7BE49E9 /* feature-search-controller.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "feature-search-controller.js"; sourceTree = "<group>"; };
@@ -449,6 +450,7 @@
 				A598E15F297B3E9300BF2F25 /* AppDelegate.swift */,
 				A598E161297B3E9300BF2F25 /* Main.storyboard */,
 				A598E164297B3E9300BF2F25 /* Tweak New Twitter.entitlements */,
+				00C000012FF0000000000001 /* Info.plist */,
 			);
 			path = "macOS (App)";
 			sourceTree = "<group>";
@@ -1098,6 +1100,7 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "macOS (App)/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Control Panel for Twitter Dev";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.social-networking";
 				INFOPLIST_KEY_NSMainStoryboardFile = Main;
@@ -1134,6 +1137,7 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "macOS (App)/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Control Panel for Twitter";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.social-networking";
 				INFOPLIST_KEY_NSMainStoryboardFile = Main;
