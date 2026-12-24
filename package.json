@@ -18,15 +18,17 @@
     "typecheck": "npx --yes -p typescript tsc -p jsconfig.json --noEmit && npx --yes -p typescript tsc -p scripts/jsconfig.json --noEmit && npx --yes -p typescript tsc -p tests/jsconfig.json --noEmit",
     "release": "soext version",
     "build": "soext build",
+    "build-zips": "soext build --zips",
     "build-mv2": "soext build --mv 2",
     "build-mv3": "soext build --mv 3",
+    "build-safari": "soext build --safari",
     "clean": "soext clean",
     "copy-mv2": "soext prepare --mv 2",
     "copy-mv3": "soext prepare --mv 3"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.13",
-    "@soitis/soext": "0.0.3",
+    "@soitis/soext": "0.0.4",
     "@types/chrome": "0.2.x",
     "@types/node": "25.x",
     "clipboardy": "5.x",
