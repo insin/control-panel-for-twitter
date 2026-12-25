@@ -13415,9 +13415,12 @@ function observeHomeTimelineIndicator($tabs, getSelectedTab) {
  * @returns {Set<Element>}
  */
 function syncTimelineRowSizes($list, previousHiddenRows) {
-  let hiddenRows = new Set(Array.from($list.children).filter($row => $row.matches('li[data-index]') &&
+  let rows = Array.from($list.children)
+  let hiddenRows = new Set(rows.filter($row => $row.matches('li[data-index]') &&
     $row.children.length > 0 && Array.from($row.children).every($item => $item.matches('.HiddenAd, .HiddenTweet'))))
   if (!hiddenRows.size && !previousHiddenRows.size) return hiddenRows
+  // Pooled rows use X's own measurement path rather than the legacy virtualizer
+  if (rows.some($row => $row.matches('li[data-key]'))) return hiddenRows
   let reactKey = Object.keys($list).find(key => key.startsWith('__reactFiber$'))
   let virtualizer = null
   // The Scroller component rendering this ul receives its virtualizer as a prop
@@ -13533,6 +13536,7 @@ function observeTimelineItems($timeline, timelineId, onItemsChanged, {
   let processedItems = new Set()
   let hiddenRows = new Set()
   let cleanupProcessedItems = null
+  let active = true
   let mediaGrid = settings.tweetMediaGrid ? createTweetMediaGrid($list, timelineId, {isCurrent}) : null
   let notificationClasses = timelineId.startsWith('urt:notifications:')
     ? observeNotificationClasses($list, timelineId, {
@@ -13542,12 +13546,14 @@ function observeTimelineItems($timeline, timelineId, onItemsChanged, {
       },
     }) : null
 
+  let observer
   let rowContentObserver = Object.assign(new MutationObserver(mutations => {
-    if (!enabled || !isCurrent()) return
+    if (!active || !enabled || !isCurrent()) return
     let changed = mutations.some(mutation =>
       mutation.target.parentElement == $list && (
-        Array.from(mutation.addedNodes).some($node => $node.nodeType == 1 && $node.parentElement == mutation.target && !processedItems.has(/** @type {Element} */ ($node))) ||
-        Array.from(mutation.removedNodes).some($node => $node.nodeType == 1 && $node.parentElement?.parentElement != $list && processedItems.has(/** @type {Element} */ ($node)))
+        Array.from(mutation.addedNodes).some($node => $node.nodeType == 1 && /** @type {Element} */ (mutation.target).matches('li[data-index]') && $node.parentElement == mutation.target && !processedItems.has(/** @type {Element} */ ($node))) ||
+        Array.from(mutation.removedNodes).some($node => $node.nodeType == 1 &&
+          !($node.parentElement?.parentElement == $list && $node.parentElement.matches('li[data-index]')) && processedItems.has(/** @type {Element} */ ($node)))
       ))
     if (changed) processRows(mutations)
   }), {name: 'timeline row contents'})
@@ -13559,52 +13565,61 @@ function observeTimelineItems($timeline, timelineId, onItemsChanged, {
   }
 
   function processRows(mutations = []) {
-    if (!enabled || !isCurrent()) return
+    if (!active || !enabled || !isCurrent()) return
     let start = Date.now()
+    // Both observers describe the same current DOM, so consume their pending records together
+    observer?.takeRecords()
     rowContentObserver.disconnect()
-    notificationClasses?.pause()
-    let items = []
-    for (let $row of $list.children) {
-      if ($row.matches('li[data-index]')) items.push(...$row.children)
-    }
-    let changedItems = new Set(items.filter($item => !processedItems.has($item)))
-    // Explicit refreshes re-evaluate the mounted content
-    if (!mutations.length) for (let $item of items) changedItems.add($item)
-    let result = onItemsChanged?.(items, timelineId, changedItems) || null
-    if (!onItemsChanged) processTimelineItems(items.filter($item => changedItems.has($item)), timelineId)
-    mediaGrid?.update(items, changedItems)
-    let nextCleanup = result?.cleanup || null
-    if (nextCleanup != cleanupProcessedItems) cleanupProcessedItems?.()
-    cleanupProcessedItems = nextCleanup
-    let nextItems = new Set(items)
-    for (let $item of processedItems) {
-      if (!nextItems.has($item)) clearItem($item)
-    }
-    processedItems = nextItems
-    notificationClasses?.update(items)
-    hiddenRows = syncTimelineRowSizes($list, hiddenRows)
-    // Empty pooled slots can gain Tweet content without changing the list
-    for (let $row of $list.children) {
-      if ($row.matches('li')) rowContentObserver.observe($row, {childList: true})
-    }
-    if (debug && debugLogTimelineStats) {
-      let categories = {}
-      let hiddenCount = 0
-      for (let $item of items) {
-        if (!$item.classList.contains('HiddenAd') && !$item.classList.contains('HiddenTweet')) continue
-        let type = $item.getAttribute('data-item-type') || 'UNKNOWN'
-        categories[type] = (categories[type] || 0) + 1
-        hiddenCount++
+    try {
+      notificationClasses?.pause()
+      let items = []
+      for (let $row of $list.children) {
+        if ($row.matches('li[data-index]')) items.push(...$row.children)
       }
-      let processed = result?.processed ?? changedItems.size
-      log('timeline rows processed', JSON.stringify({id: timelineId, mounted: items.length, processed, reused: items.length - processed, hidden: hiddenCount, categories, ms: Date.now() - start}))
+      let changedItems = new Set(items.filter($item => !processedItems.has($item)))
+      // Explicit refreshes re-evaluate the mounted content
+      if (!mutations.length) for (let $item of items) changedItems.add($item)
+      let result = onItemsChanged?.(items, timelineId, changedItems) || null
+      if (!active) return
+      if (!onItemsChanged) processTimelineItems(items.filter($item => changedItems.has($item)), timelineId)
+      mediaGrid?.update(items, changedItems)
+      let nextCleanup = result?.cleanup || null
+      if (nextCleanup != cleanupProcessedItems) cleanupProcessedItems?.()
+      cleanupProcessedItems = nextCleanup
+      let nextItems = new Set(items)
+      for (let $item of processedItems) {
+        if (!nextItems.has($item)) clearItem($item)
+      }
+      processedItems = nextItems
+      hiddenRows = syncTimelineRowSizes($list, hiddenRows)
+      if (debug && debugLogTimelineStats) {
+        let categories = {}
+        let hiddenCount = 0
+        for (let $item of items) {
+          if (!$item.classList.contains('HiddenAd') && !$item.classList.contains('HiddenTweet')) continue
+          let type = $item.getAttribute('data-item-type') || 'UNKNOWN'
+          categories[type] = (categories[type] || 0) + 1
+          hiddenCount++
+        }
+        let processed = result?.processed ?? changedItems.size
+        log('timeline rows processed', JSON.stringify({id: timelineId, mounted: items.length, processed, reused: items.length - processed, hidden: hiddenCount, categories, ms: Date.now() - start}))
+      }
+    } finally {
+      if (active && enabled && isCurrent()) {
+        notificationClasses?.update(processedItems)
+        // Empty pooled slots can gain Tweet content without changing the list
+        for (let $row of $list.children) {
+          if ($row.matches('li')) rowContentObserver.observe($row, {childList: true})
+        }
+      }
     }
   }
-  let observer = observeElement($list, processRows, {
+  observer = observeElement($list, processRows, {
     leading: true,
     name: 'timeline rows',
     observers,
     onDisconnect() {
+      active = false
       rowContentObserver.disconnect()
       notificationClasses?.disconnect()
       mediaGrid?.disconnect()
