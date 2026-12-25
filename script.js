@@ -12118,6 +12118,7 @@ const configureCss = (() => {
           flex: none !important;
           opacity: 1 !important;
           translate: none !important;
+          overflow: visible !important;
         }
       `)
     }
